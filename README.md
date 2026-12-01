@@ -1,12 +1,12 @@
 # Family Map Pro
 
-A Life360-inspired Home Assistant integration with a bundled dashboard card. Independent project, not affiliated with Life360. **v0.2.2 development preview — not an emergency service.**
+A Life360-inspired Home Assistant integration with a bundled dashboard card. Independent project, not affiliated with Life360. **v0.2.3 development preview — not an emergency service.**
 
 ## Install
 
 1. In HACS / Marketplace add `https://github.com/menokemo/family-map-pro` as a custom repository, category **Integration**. Install and restart Home Assistant.
 2. Settings → Devices & Services → Add integration → Family Map Pro. Choose only people who consent to location sharing and monitoring; choose optional feeds and notification destination.
-3. Refresh the browser / app and open Edit dashboard → Add card → Family Map Pro. The integration registers the bundled JavaScript as a dashboard resource in storage mode. If upgrading, redownload the main branch, restart Home Assistant, then refresh the frontend. The integration must be added under Devices & Services. No card YAML is intended. If automatic registration fails (or resources are managed in YAML), add `/family_map_pro/static/family-map-pro.js?v=0.2.2` as a JavaScript module under dashboard Resources for testing.
+3. Refresh the browser / app and open Edit dashboard → Add card → Family Map Pro. The integration registers the bundled JavaScript as a dashboard resource in storage mode. If upgrading, redownload the main branch, restart Home Assistant, then refresh the frontend. The integration must be added under Devices & Services. No card YAML is intended. If automatic registration fails (or resources are managed in YAML), add `/family_map_pro/static/family-map-pro.js?v=0.2.3` as a JavaScript module under dashboard Resources for testing.
 4. Use the integration's options to change monitored people and sources. Removing a member from a card only changes display; remove them in integration options to stop monitoring. Delete leftover disabled/orphaned entities if necessary.
 
 ## Implemented in this preview
@@ -31,14 +31,18 @@ node --check custom_components/family_map_pro/frontend/family-map-pro.js
 ```
 
 The repository is prepared for HACS validation, not yet accepted into its catalog. Select and add a license before general distribution. Official data: [USGS GeoJSON feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php). Map: [Home Assistant Map card](https://www.home-assistant.io/dashboards/map/).
-## v0.2.2 interface
+## v0.2.3 interface
 
 Bundled SVG icons, segmented tabs, member filters, incident category and distance display filters, map controls, native dialogs, and map theme options. The map uses Home Assistant's built-in map; only nearby reports backed by a geo_location entity are plotted. Direct USGS reports appear in the safety list. Radius filters only narrow reports already collected by the backend. No additional providers are enabled by this update.
 
-### Collapsible tabs (v0.2.2)
+### Collapsible tabs (v0.2.3)
 
 The tab bar stays visible while its contents start collapsed. Tap any tab to open it, tap the same tab again to collapse it, or tap another tab to switch. Closing the panel preserves the active map view and filters. The setup notice remains visible when no configured members are available.
 
-### App-style layout (v0.2.2)
+### App-style layout (v0.2.3)
 
 The card fills the available mobile viewport below its initial dashboard position (bounded on desktop). Tabs remain at the bottom, and their scrollable content expands upward above them. The map uses the remaining measured area; tap a tab again or the sheet handle to collapse. A swipe on the handle opens or closes the sheet. Use a dedicated panel view containing only Family Map Pro for the closest full-screen app experience. Home Assistant's own header/navigation remains visible. Existing safety data and providers are unchanged.
+
+### Unified map controls (v0.2.3)
+
+Family Map Pro proxies native zoom actions through its own rounded purple controls and hides the original zoom buttons only when detected. On compatible Home Assistant versions the redundant native reset/grouping controls are hidden; reset focus is forwarded to the map and grouping remains in Map options. Unknown native controls remain available. Map attribution, scale and provider notices are not hidden. This uses internal Home Assistant map elements and is version-dependent.
