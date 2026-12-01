@@ -74,3 +74,7 @@ The frontend is based on the last user-confirmed working v0.2.4 code, with only 
 ### Standalone Leaflet preview (v0.3.0)
 
 Experimental branch `leaflet-preview`. Uses a locally bundled, isolated Leaflet 1.9.4 library and OpenStreetMap raster tiles (network access required; attribution retained). No Home Assistant native map card or DOM observers for markers. People, zones, nearby reports (including direct USGS coordinates), independent photo markers, proximity clustering, and Recorder history use Leaflet layers. Map style choices are CSS raster filters, not separate providers. Manual footer clearance remains. Map tile requests disclose the displayed geographic area and client IP to the tile provider. OSM tile usage policy applies; no bulk/offline downloading. Co-located markers may overlap when clustering is disabled. Preview requires real mobile/browser testing; no production performance guarantee. Main remains unchanged.
+
+### Photo compatibility (v0.3.1 preview)
+
+Photo markers and member lists accept local and absolute HTTPS entity pictures, with a device tracker picture fallback and a visible default icon on image loading errors. The configured photo source is loaded directly by the browser; external images may disclose the client IP to their host. Images that require additional authentication or are blocked by the browser may still need a local HA person picture. Publish the experimental branch as a prerelease to install via HACS. Main is unchanged.
