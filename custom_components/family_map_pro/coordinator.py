@@ -11,15 +11,23 @@ from .logic import coordinates, parse_usgs, parse_gdacs, nearby, parse_ndw, pars
 
 _LOGGER=logging.getLogger(__name__)
 
+def _provider_error(stage, err):
+    """Expose safe diagnostics only: never URLs, response bodies or credentials."""
+    status=getattr(err,'status',None)
+    if isinstance(status,int) and 100<=status<=599:
+        return f'{stage}: HTTP {status}'
+    return f'{stage}: {type(err).__name__}'
+
+
 class FamilyCoordinator(DataUpdateCoordinator):
     def __init__(self,hass,entry):
         super().__init__(hass,_LOGGER,name=DOMAIN,config_entry=entry)
         self.settings={**entry.data,**entry.options}
         self.people=tuple(self.settings['people'])
         self.feed=[]; self.feed_ok=None; self.feed_at=None; self.feed_error=False
-        self.gdacs_feed=[]; self.gdacs_ok=None; self.gdacs_at=None
+        self.gdacs_feed=[]; self.gdacs_ok=None; self.gdacs_at=None; self.gdacs_error=None
         self.ndw_feed=[]; self.ndw_at=None; self.ndw_ok=False
-        self.knmi_feed=[]; self.knmi_at=None; self.knmi_ok=False; self.knmi_file=''; self.knmi_payload=None
+        self.knmi_feed=[]; self.knmi_at=None; self.knmi_attempt=None; self.knmi_error=None; self.knmi_ok=False; self.knmi_file=''; self.knmi_payload=None
         self._unsubs=[]; self._seen={}; self._initialized=set(); self._queue=None
     async def _fetch_usgs(self):
         try:
@@ -32,17 +40,28 @@ class FamilyCoordinator(DataUpdateCoordinator):
             self.feed_ok=False
             _LOGGER.debug('USGS feed unavailable: %s',type(err).__name__)
     async def _fetch_gdacs(self):
-        try:
-            now=dt_util.utcnow()
-            params={'eventlist':'TC;FL;VO;WF','alertlevel':'orange;red','fromdate':(now-timedelta(days=4)).date().isoformat(),'todate':now.date().isoformat()}
-            async with asyncio.timeout(12):
-                async with async_get_clientsession(self.hass).get('https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH',params=params) as response:
-                    response.raise_for_status()
-                    self.gdacs_feed=parse_gdacs(await response.json(content_type=None))
-            self.gdacs_ok=True; self.gdacs_at=now
-        except Exception as err:
-            self.gdacs_ok=False
-            _LOGGER.debug('GDACS feed unavailable: %s',type(err).__name__)
+        now=dt_util.utcnow()
+        params={'eventlist':'TC,FL,VO,WF','alertlevel':'Orange;Red','fromDate':(now-timedelta(days=4)).date().isoformat(),'toDate':(now+timedelta(days=1)).date().isoformat()}
+        session=async_get_clientsession(self.hass)
+        base='https://www.gdacs.org/gdacsapi/api/events/geteventlist/'
+        errors=[]
+        # The recent-events endpoint provides a bounded fallback when SEARCH fails.
+        for endpoint,query in [('SEARCH',params),('EVENTS4APP',{})]:
+            stage='GDACS '+endpoint
+            try:
+                async with asyncio.timeout(12):
+                    async with session.get(base+endpoint,params=query) as response:
+                        response.raise_for_status()
+                        stage+=' JSON'
+                        payload=await response.json(content_type=None)
+                stage+=' validation'
+                feed=await self.hass.async_add_executor_job(parse_gdacs,payload)
+                self.gdacs_feed=feed; self.gdacs_ok=True; self.gdacs_at=dt_util.utcnow(); self.gdacs_error=None
+                return
+            except Exception as err:
+                errors.append(_provider_error(stage,err))
+        self.gdacs_ok=False; self.gdacs_error=' / '.join(errors)
+        _LOGGER.warning('GDACS unavailable: %s',self.gdacs_error)
     async def _fetch_ndw(self):
         try:
             async with asyncio.timeout(15):
@@ -60,37 +79,50 @@ class FamilyCoordinator(DataUpdateCoordinator):
 
     async def _fetch_knmi(self):
         key=str(self.settings.get('knmi_api_key') or '').strip()
-        if not key: return
+        if not key:
+            self.knmi_ok=False; self.knmi_error='API key required'
+            return
+        now=dt_util.utcnow()
+        # Throttle attempts separately from the last successful retrieval.
+        if self.knmi_attempt and (now-self.knmi_attempt).total_seconds()<900: return
+        self.knmi_attempt=now
+        stage='KNMI catalogue'
         try:
-            # Cache snapshots; poll the catalogue at most once per 15 minutes.
-            now=dt_util.utcnow()
-            if self.knmi_at and (now-self.knmi_at).total_seconds()<900: return
-            self.knmi_at=now
             url='https://api.dataplatform.knmi.nl/open-data/v1/datasets/KNMI-public-weather-warnings/versions/1.0/files'
             session=async_get_clientsession(self.hass); headers={'Authorization':key}
-            async with asyncio.timeout(20):
-                async with session.get(url,headers=headers,params={'begin':'public_warnings','sorting':'desc','orderBy':'filename','maxKeys':10}) as r:
+            async with asyncio.timeout(30):
+                # On initial load, get the newest files, not a cursor at the start of the dataset.
+                async with session.get(url,headers=headers,params={'sorting':'desc','orderBy':'filename','maxKeys':50}) as r:
                     r.raise_for_status(); listing=await r.json()
-                names=[f['filename'] for f in listing.get('files',[]) if isinstance(f.get('filename'),str) and f['filename'].startswith('public_warnings_') and f['filename'].endswith('.json')]
-                if not names: raise ValueError('No KNMI snapshots')
+                stage='KNMI snapshot selection'
+                names=sorted({f['filename'] for f in listing.get('files',[]) if isinstance(f,dict) and isinstance(f.get('filename'),str) and f['filename'].startswith('public_warnings_') and f['filename'].endswith('.json')},reverse=True)
+                if not names:
+                    self.knmi_ok=False; self.knmi_error='KNMI: no JSON snapshots in catalogue'
+                    _LOGGER.warning('%s',self.knmi_error)
+                    return
                 for name in names[:4]:
                     if name==self.knmi_file and self.knmi_payload is not None:
                         data=self.knmi_payload
                     else:
+                        stage='KNMI file URL'
                         async with session.get(url+'/'+quote(name,safe='')+'/url',headers=headers) as r:
                             r.raise_for_status(); link=(await r.json())['temporaryDownloadUrl']
-                        if urlsplit(link).scheme!='https': raise ValueError('Invalid download URL')
+                        if not isinstance(link,str) or urlsplit(link).scheme!='https': raise ValueError('Invalid download URL')
+                        stage='KNMI download'
                         # Never forward API credentials to the signed download URL.
                         async with session.get(link) as r:
                             r.raise_for_status(); data=await r.json(content_type=None)
-                    if (data.get('metadata') or {}).get('publication_type')=='test': continue
+                    stage='KNMI snapshot validation'
+                    if isinstance(data,dict) and (data.get('metadata') or {}).get('publication_type')=='test': continue
                     feed=await self.hass.async_add_executor_job(parse_knmi,data,now)
                     self.knmi_feed=feed; self.knmi_file=name; self.knmi_payload=data; self.knmi_ok=True
+                    self.knmi_at=dt_util.utcnow(); self.knmi_error=None
                     return
-                raise ValueError('No operational KNMI snapshot')
+                self.knmi_ok=False; self.knmi_error='KNMI: no operational snapshot among newest JSON files'
+                _LOGGER.warning('%s',self.knmi_error)
         except Exception as err:
-            self.knmi_ok=False
-            _LOGGER.debug('KNMI feed unavailable: %s',type(err).__name__)
+            self.knmi_ok=False; self.knmi_error=_provider_error(stage,err)
+            _LOGGER.warning('KNMI unavailable: %s',self.knmi_error)
 
     async def _async_update_data(self):
         tasks=[]
@@ -142,7 +174,7 @@ class FamilyCoordinator(DataUpdateCoordinator):
             alert_ids={a['id'] for a in found}
             map_reports=[{**a,'within_alert_radius':a['id'] in alert_ids} for a in map_found[:100]]
             status='location_unavailable' if stale else 'coverage_unavailable' if coverage=='disabled' or (not (usable_feed and self.settings.get('usgs')) and not usable_gdacs and not usable_ndw and not usable_knmi and not present_sources) else 'nearby_reports' if found else 'no_reports'
-            result[person]={'status':status,'coverage':coverage,'alerts':found[:30],'map_reports':map_reports,'map_report_count':len(map_found),'display_radius_km':display_radius,'source_counts':source_counts,'available_report_count':len(incidents),'count':len(found) if status in ('nearby_reports','no_reports') else None,'location_updated':updated.isoformat() if updated else None,'location_age_minutes':round(age,1) if age is not None else None,'usgs_last_success':self.feed_at.isoformat() if self.feed_at else None,'usgs_status':'disabled' if not self.settings.get('usgs') else 'ok' if self.feed_ok else 'unavailable','gdacs_status':'disabled' if not self.settings.get('gdacs',True) else 'ok' if self.gdacs_ok else 'unavailable','gdacs_last_success':self.gdacs_at.isoformat() if self.gdacs_at else None,'ndw_status':'disabled' if not self.settings.get('ndw',False) else 'ok' if usable_ndw else 'unavailable','knmi_status':'disabled' if not self.settings.get('knmi',False) else 'needs_key' if not self.settings.get('knmi_api_key') else 'ok' if usable_knmi else 'unavailable','configured_sources':sorted(sources),'sources_with_entities':sorted(present_sources)}
+            result[person]={'status':status,'coverage':coverage,'alerts':found[:30],'map_reports':map_reports,'map_report_count':len(map_found),'display_radius_km':display_radius,'source_counts':source_counts,'available_report_count':len(incidents),'count':len(found) if status in ('nearby_reports','no_reports') else None,'location_updated':updated.isoformat() if updated else None,'location_age_minutes':round(age,1) if age is not None else None,'usgs_last_success':self.feed_at.isoformat() if self.feed_at else None,'usgs_status':'disabled' if not self.settings.get('usgs') else 'ok' if self.feed_ok else 'unavailable','gdacs_status':'disabled' if not self.settings.get('gdacs',True) else 'ok' if self.gdacs_ok else 'unavailable','gdacs_last_success':self.gdacs_at.isoformat() if self.gdacs_at else None,'ndw_status':'disabled' if not self.settings.get('ndw',False) else 'ok' if usable_ndw else 'unavailable','knmi_status':'disabled' if not self.settings.get('knmi',False) else 'needs_key' if not self.settings.get('knmi_api_key') else 'ok' if usable_knmi else 'unavailable','provider_errors':{k:v for k,v in {'GDACS':self.gdacs_error,'KNMI':self.knmi_error}.items() if v},'provider_report_counts':{'USGS':len(self.feed) if usable_feed else 0,'GDACS':len(self.gdacs_feed) if usable_gdacs else 0,'NDW':len(self.ndw_feed) if usable_ndw else 0,'KNMI':len(self.knmi_feed) if usable_knmi else 0},'configured_sources':sorted(sources),'sources_with_entities':sorted(present_sources)}
         return result
     def start(self):
         # Listen only to explicitly selected people and configured geolocation sources.

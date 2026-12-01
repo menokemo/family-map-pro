@@ -1,4 +1,4 @@
-/* Family Map Pro v0.3.8 — standalone Leaflet 1.9.4 preview. */
+/* Family Map Pro v0.3.9 — standalone Leaflet 1.9.4 preview. */
 (() => {
 'use strict';
 const TAG='family-map-pro', EDITOR=TAG+'-editor';
@@ -168,7 +168,7 @@ class Card extends HTMLElement{
  const d=list[0]?.safety||{},sourceLabel=v=>v==='ok'?t.sourceOk:v==='disabled'?t.sourceDisabled:v==='needs_key'?t.needsKey:t.sourceUnavailable;
  const sources=(d.configured_sources||[]).map(n=>{const c=d.source_counts?.[n];return `${n}: ${(d.sources_with_entities||[]).includes(n)?t.sourceOk:t.sourceNoEntities}${c?' · '+c.located+'/'+c.received+' '+t.sourceReports:''}`});
  const stale=list.filter(p=>p.safety.status==='location_unavailable').map(p=>p.person.attributes.friendly_name||p.id);
- return `<details class="fm-safety-sources"><summary>${e(t.sourcesDetails)}</summary><div class="status-note">USGS: ${e(sourceLabel(d.usgs_status))} · GDACS: ${e(sourceLabel(d.gdacs_status))}<br>NDW: ${e(sourceLabel(d.ndw_status))} · KNMI: ${e(sourceLabel(d.knmi_status))}<br>${e(sources.length?sources.join(' · '):t.noLocalSources)}<br>${e(t.mapRange)}: ${e(d.display_radius_km??'—')} km</div>${stale.length?`<div class="status-note warning">${e(t.locationUncertain)}: ${e(stale.join(', '))}</div>`:''}</details>`
+ return `<details class="fm-safety-sources"><summary>${e(t.sourcesDetails)}</summary><div class="status-note">USGS: ${e(sourceLabel(d.usgs_status))} · GDACS: ${e(sourceLabel(d.gdacs_status))}<br>NDW: ${e(sourceLabel(d.ndw_status))} · KNMI: ${e(sourceLabel(d.knmi_status))}<br>${Object.entries(d.provider_report_counts||{}).map(([k,v])=>e(k)+': '+e(v)).join(' · ')}<br>${Object.values(d.provider_errors||{}).map(v=>`<span class="warning">${e(v)}</span><br>`).join('')}${e(sources.length?sources.join(' · '):t.noLocalSources)}<br>${e(t.mapRange)}: ${e(d.display_radius_km??'—')} km</div>${stale.length?`<div class="status-note warning">${e(t.locationUncertain)}: ${e(stale.join(', '))}</div>`:''}</details>`
  }
  chip(action,title,ico,active){return `<button class="chip ${active?'active':''}" data-action="${e(action)}" aria-pressed="${active}">${ico?icon(ico):''}${e(title)}</button>`}
  showOptions(){

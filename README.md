@@ -2,7 +2,7 @@
 
 A Life360-inspired Home Assistant custom integration and bundled dashboard card for family location, phone battery levels, location history and nearby incident reports. Independent project, not affiliated with Life360.
 
-**Current development version: v0.3.8** · Home Assistant 2025.6+ (declared minimum; compatibility testing ongoing) · HACS integration · English / Nederlands / العربية card UI.
+**Current development version: v0.3.9** · Home Assistant 2025.6+ (declared minimum; compatibility testing ongoing) · HACS integration · English / Nederlands / العربية card UI.
 
 > [!IMPORTANT]
 > Family Map Pro is informational proximity monitoring, not an emergency alert service. Use only with the informed consent of every monitored person. Missing reports never establish safety. Always follow official warnings and instructions.
@@ -44,7 +44,7 @@ A Life360-inspired Home Assistant custom integration and bundled dashboard card 
 6. Refresh the browser or Companion App. Open a dashboard → Edit dashboard → Add card → Family Map Pro.
 7. For an app-like full-height layout, use a dedicated panel view with Family Map Pro as the only card.
 
-The integration automatically serves its bundled frontend and attempts to register the dashboard resource in storage mode. Do not install a separate frontend card. If registration fails, add the JavaScript module in Dashboard Resources manually: `/family_map_pro/static/family-map-pro.js?v=0.3.8`. For later versions, use the installed version in the query string. Avoid duplicate resources.
+The integration automatically serves its bundled frontend and attempts to register the dashboard resource in storage mode. Do not install a separate frontend card. If registration fails, add the JavaScript module in Dashboard Resources manually: `/family_map_pro/static/family-map-pro.js?v=0.3.9`. For later versions, use the installed version in the query string. Avoid duplicate resources.
 
 ### Updates
 
@@ -202,6 +202,7 @@ The integration is prepared for custom-repository HACS installation, not claimed
 
 | Version | Changes |
 | --- | --- |
+| 0.3.9 | GDACS query format and recent-events fallback, KNMI newest JSON selection, safe provider error and parsed report counts |
 | 0.3.8 | Incident-first Safety feed, deduplicated report rows, compact nearby member photo/name/distance badges and shared source diagnostics |
 | 0.3.7 | Mobile/tablet layouts, automatic card-width detection, persistent visual editor and temporary display settings |
 | 0.3.6 | Separate map display and alert radii, 112hier Dutch service attributes, source counts, named zone layers and fit zones |
@@ -219,3 +220,7 @@ See [release history](https://github.com/menokemo/family-map-pro/releases) and [
 ### Zone and incident display (v0.3.6)
 
 Places now offers Fit zones. Zone outlines and names use dedicated map panes; incident markers and KNMI polygons also have explicit panes. Display range defaults to 50 km for local point reports (at least the configured alert radius), independently of the notification radius. Safety lists map reports, labels reports outside notification radius and shows located/received counts for configured geolocation sources. 112hier reads the upstream `dienst`, `id`, `ontvangen`, `urgentie` and coordinates; a valid 112hier point is usable even if upstream distance is unknown. Reports from unavailable entities are excluded. Existing source selection and upstream geographic filters remain in force. No fabricated reports; live device validation is still required.
+
+### Provider diagnostics (v0.3.9)
+
+GDACS SEARCH uses comma-separated event types and capitalized semicolon-separated alert levels, with the documented recent EVENTS4APP feed as a fallback on failure. Coverage is bounded by the endpoint's returned records. KNMI initial catalogue requests sort filenames descending without an initial cursor, select recent public JSON snapshots, and track attempted and successful fetches separately. A valid empty operational snapshot remains available. The Safety source status section includes parsed record counts and sanitized failure stages/status codes for GDACS and KNMI (never API keys, signed URLs or response bodies). HTTP 401/403 suggests authorization failure, 429 a quota issue, and snapshot validation failures require schema investigation. Live API and HA verification remain pending. See [KNMI Open Data API](https://developer.dataplatform.knmi.nl/open-data-api) and [GDACS API](https://www.gdacs.org/gdacsapi/swagger/index.html).
