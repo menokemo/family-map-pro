@@ -50,3 +50,7 @@ Family Map Pro proxies native zoom actions through its own rounded purple contro
 ### Family photo markers and grouping (v0.2.4)
 
 A dedicated grouping toggle is available in the map toolbar. Person entries no longer force a text label mode, so Home Assistant can use their configured entity_picture. Compatible native entity markers get a colored circular border, pin tip and name label; they retain native map gestures and more-info behavior. Grouped markers depend on the native map engine, and markers at identical coordinates can still overlap when grouping is off. A local tracker picture can be used as a fallback. Set a person picture in Home Assistant if none is configured. Styling uses the native marker's open shadow DOM and may differ by Home Assistant version.
+
+### Footer-aware layout (v0.2.5)
+
+The responsive card reserves space for detected visible bottom navigation and footer elements, including accessible shadow DOM controls, and recalculates on viewport changes, footer resizing and periodic visibility checks. If a custom footer is not detected, set **Minimum bottom clearance (px)** in the visual card editor (default 0, range 0–400). The larger of automatic and manual clearance is used, not their sum. Detection is best effort; closed shadow roots and off-screen non-fixed footers may require manual clearance. Existing map and safety functions are unchanged.
