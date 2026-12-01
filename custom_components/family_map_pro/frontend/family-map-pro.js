@@ -1,4 +1,4 @@
-/* Family Map Pro v0.2.7. No external JS dependencies. */
+/* Family Map Pro v0.2.8. No external JS dependencies. */
 (() => {
 'use strict';
 const TAG='family-map-pro', EDITOR=TAG+'-editor';
@@ -8,6 +8,7 @@ for(const [l,values] of Object.entries({"en":{"filters":"Filters","traffic":"Tra
 Object.assign(dict.en,{ungroup:'Separate markers',grouped:'Markers grouped',separated:'Markers separate'});Object.assign(dict.nl,{ungroup:'Markeringen scheiden',grouped:'Markeringen gegroepeerd',separated:'Markeringen apart'});Object.assign(dict.ar,{ungroup:'فصل العلامات',grouped:'العلامات مجمعة',separated:'العلامات منفصلة'});
 Object.assign(dict.en,{footerSpace:'Minimum bottom clearance (px)',footerHint:'Automatic footer detection. Increase only if a custom bottom bar overlaps the card.'});Object.assign(dict.nl,{footerSpace:'Minimale ruimte onderaan (px)',footerHint:'Automatische footerdetectie. Verhoog alleen als een aangepaste navigatiebalk de kaart overlapt.'});Object.assign(dict.ar,{footerSpace:'المساحة السفلية الدنيا (بكسل)',footerHint:'اكتشاف الفوتر تلقائيًا. زوّد المساحة فقط لو شريط التنقل المخصص يغطي الكارت.'});
 Object.assign(dict.en,{mapLayers:'Map layers',generalSettings:'Display settings',mapAppearance:'Map appearance',resetDisplay:'Reset display options',choosePerson:'Focus on a family member',allPeople:'Show all members',appearance:'Appearance',layout:'Layout',defaultView:'Default view',expandedView:'Expanded map',displayMode:'Map size'});Object.assign(dict.nl,{mapLayers:'Kaartlagen',generalSettings:'Weergave-instellingen',mapAppearance:'Kaartweergave',resetDisplay:'Weergave herstellen',choosePerson:'Focus op een familielid',allPeople:'Toon alle leden',appearance:'Uiterlijk',layout:'Indeling',defaultView:'Standaardweergave',expandedView:'Vergrote kaart',displayMode:'Kaartgrootte'});Object.assign(dict.ar,{mapLayers:'طبقات الخريطة',generalSettings:'إعدادات العرض',mapAppearance:'مظهر الخريطة',resetDisplay:'إعادة ضبط العرض',choosePerson:'التركيز على فرد من العائلة',allPeople:'عرض جميع الأفراد',appearance:'المظهر',layout:'التخطيط',defaultView:'العرض العادي',expandedView:'خريطة موسعة',displayMode:'حجم الخريطة'});
+Object.assign(dict.en,{retryMap:'Retry map',loadingMap:'Loading map…',basicMap:'Compatibility map',mapErrorDetail:'Map could not initialize'});Object.assign(dict.nl,{retryMap:'Kaart opnieuw laden',loadingMap:'Kaart laden…',basicMap:'Compatibiliteitskaart',mapErrorDetail:'Kaart kon niet worden gestart'});Object.assign(dict.ar,{retryMap:'إعادة تحميل الخريطة',loadingMap:'جارٍ تحميل الخريطة…',basicMap:'خريطة التوافق',mapErrorDetail:'تعذر تشغيل الخريطة'});
 const lang=h=>{let l=(h?.locale?.language||h?.language||'en').split(/[-_]/)[0];return dict[l]?l:'en'};
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safePic=(url)=>typeof url==='string'&&url.startsWith('/')&&!url.startsWith('//')?url:'';
@@ -68,6 +69,9 @@ const markerCSS=`
 `;
 const clusterCSS=`.marker-cluster div{background:#7856db!important;color:#fff!important;border:3px solid #fff!important;box-shadow:0 0 0 4px #7856db44,0 3px 10px #241c3933!important;font-weight:750}.marker-cluster{background:#7856db28!important;border-radius:50%}.leaflet-marker-pane ha-entity-marker[data-fm-person]{overflow:visible!important}`;
 const groupButtonCSS=`.fm-app .map-tools button.group-active{background:var(--purple);color:white}.fm-app .map-tools button.group-active:hover{background:#6545c5}`;
+const recoveryCSS=`.map-error{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;min-height:100%;padding:20px 60px 20px 16px;text-align:center}.map-error .action{max-width:180px;margin:0}.map-error small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}.fm-app .map-wrap{contain:layout size}.fm-app .map>*{min-width:0}`;
+function withTimeout(p,ms=8000){let timer;return Promise.race([Promise.resolve(p),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Map initialization timed out')),ms)})]).finally(()=>clearTimeout(timer))}
+function mapErrorCode(err){const msg=String(err?.message||err||'');if(/timed out/i.test(msg))return 'LOAD_TIMEOUT';if(/helper/i.test(msg))return 'HELPER_UNAVAILABLE';if(/error.card/i.test(msg))return 'NATIVE_CONFIG_ERROR';if(/setConfig/i.test(msg))return 'ELEMENT_NOT_READY';return 'MAP_INIT_ERROR'}
 const members=h=>Object.entries(h?.states||{}).filter(([id,s])=>id.startsWith('sensor.')&&typeof s.attributes?.family_map_person==='string'&&s.attributes.family_map_person.startsWith('person.')).map(([id,s])=>({id:s.attributes.family_map_person,safety:s.attributes,sensor:id,person:h.states[s.attributes.family_map_person]})).filter(x=>x.person);
 const battery=p=>{const a=p.person.attributes,v=a.battery_level??a.battery;return v!==undefined&&v!==null&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=100?Number(v):null};
 function avatar(p,i){const src=safePic(p.person.attributes.entity_picture);return `<span class="avatar" style="--p:${palette[i%palette.length]}">${src?`<img alt="" src="${e(src)}">`:icon('account')}</span>`}
@@ -78,16 +82,16 @@ const catIcon={traffic:'car',fire:'fire',weather:'weather-lightning',earthquake:
 const tabIcon={people:'account-group',places:'map-marker',safety:'shield-alert',history:'history'};
 const category=a=>{const c=String(a.category||'').toLowerCase();if(['traffic','fire','weather','earthquake'].includes(c))return c;const src=String(a.source||'').toLowerCase();if(src==='usgs')return 'earthquake';if(/^(ndw|traffic|traffic_incidents)$/.test(src))return 'traffic';if(/^(knmi|meteoalarm|mete oalarm|weather)$/.test(src))return 'weather';if(/^(p2000|nsw_rural_fire_service_feed|fire)$/.test(src))return 'fire';return 'incident'};
 class Card extends HTMLElement{
- constructor(){super();this.attachShadow({mode:'open'});this.shadowRoot.innerHTML=`<style>${css}${extraCSS}${collapseCSS}${appCSS}${controlsCSS}${groupButtonCSS}</style><ha-card class="fm-app"><header></header><div class="map-wrap"><div class="map"></div><div class="map-tools"></div><div class="map-top"></div></div><section class="bottom"><button type="button" class="sheet-handle" data-action="toggle-sheet" aria-controls="fm-tab-content" aria-expanded="false"><span class="handle"></span></button><div class="content" id="fm-tab-content" hidden></div><nav class="tabs"></nav><div class="foot"></div></section></ha-card><dialog aria-labelledby="modal-title"></dialog>`;this.mapSlot=this.shadowRoot.querySelector('.map');this.dialog=this.shadowRoot.querySelector('dialog');this.tab='people';this.panelOpen=false;this.personFilter='all';this.alertFilter='all';this.distance=0;this.mapTheme='';this.mapStyle='';this.mapZones=null;this.mapCluster=true;this.expanded=false;this.zone='';this.c={};this.hours=24;this.selected='';this.mapGeneration=0;this._controlTimer=0;this._controlPass=0;this._zoomControls=null;this._markerObserver=null;this._markerRoot=null;this._markerFrame=0;this._onViewport=()=>{if(this._viewportTimer)clearTimeout(this._viewportTimer);this._viewportTimer=setTimeout(()=>{this._viewportTimer=0;this.scheduleLayout(true)},100)};this._footerTimer=0;this._footerObserver=null;this._hassFrame=0;this._viewportTimer=0;this._footerElements=[];this._footerInset=0;this._layoutFrame=0;this._needsHeight=false;const handle=this.shadowRoot.querySelector('.sheet-handle');let startY=null;handle.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;startY=ev.clientY});handle.addEventListener('pointercancel',()=>{startY=null});handle.addEventListener('pointerup',ev=>{if(startY===null)return;const delta=ev.clientY-startY;startY=null;if(Math.abs(delta)>25){this._ignoreHandleClick=Date.now()+400;this.panelOpen=delta<0;this.render()}});this.shadowRoot.addEventListener('click',ev=>this.click(ev));this.dialog.addEventListener('close',()=>{if(!this.dialog.open)this.dialog.innerHTML=''});this.dialog.addEventListener('click',ev=>{if(ev.target!==this.dialog)return;const r=this.dialog.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)this.dialog.close()});}
+ constructor(){super();this.attachShadow({mode:'open'});this.shadowRoot.innerHTML=`<style>${css}${extraCSS}${collapseCSS}${appCSS}${controlsCSS}${groupButtonCSS}${recoveryCSS}</style><ha-card class="fm-app"><header></header><div class="map-wrap"><div class="map"></div><div class="map-tools"></div><div class="map-top"></div></div><section class="bottom"><button type="button" class="sheet-handle" data-action="toggle-sheet" aria-controls="fm-tab-content" aria-expanded="false"><span class="handle"></span></button><div class="content" id="fm-tab-content" hidden></div><nav class="tabs"></nav><div class="foot"></div></section></ha-card><dialog aria-labelledby="modal-title"></dialog>`;this.mapSlot=this.shadowRoot.querySelector('.map');this.dialog=this.shadowRoot.querySelector('dialog');this.tab='people';this.panelOpen=false;this.personFilter='all';this.alertFilter='all';this.distance=0;this.mapTheme='';this.mapStyle='';this.mapZones=null;this.mapCluster=true;this.expanded=false;this.zone='';this.c={};this.hours=24;this.selected='';this.mapGeneration=0;this._mapLoading=false;this._mapFailed=false;this._basicMap=false;this._pendingMap=null;this._mapTask=0;this._controlTimer=0;this._controlPass=0;this._zoomControls=null;this._markerObserver=null;this._markerRoot=null;this._markerFrame=0;this._onViewport=()=>{if(this._viewportTimer)clearTimeout(this._viewportTimer);this._viewportTimer=setTimeout(()=>{this._viewportTimer=0;this.scheduleLayout(true)},100)};this._footerTimer=0;this._footerObserver=null;this._hassFrame=0;this._viewportTimer=0;this._footerElements=[];this._footerInset=0;this._layoutFrame=0;this._needsHeight=false;const handle=this.shadowRoot.querySelector('.sheet-handle');let startY=null;handle.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;startY=ev.clientY});handle.addEventListener('pointercancel',()=>{startY=null});handle.addEventListener('pointerup',ev=>{if(startY===null)return;const delta=ev.clientY-startY;startY=null;if(Math.abs(delta)>25){this._ignoreHandleClick=Date.now()+400;this.panelOpen=delta<0;this.render()}});this.shadowRoot.addEventListener('click',ev=>this.click(ev));this.dialog.addEventListener('close',()=>{if(!this.dialog.open)this.dialog.innerHTML=''});this.dialog.addEventListener('click',ev=>{if(ev.target!==this.dialog)return;const r=this.dialog.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)this.dialog.close()});}
  static getConfigElement(){return document.createElement(EDITOR)}
  static getStubConfig(){return {name:'',show_zones:true,theme:'auto',style:'muted'}}
  setConfig(c){this.c={show_zones:true,theme:'auto',style:'muted',...c};this.scheduleLayout(true);this.render()}
- set hass(h){this.h=h;if(!this.isConnected||this._hassFrame)return;this._hassFrame=requestAnimationFrame(()=>{this._hassFrame=0;if(!this.isConnected)return;if(this.map)this.map.hass=this.h;this.render();this.scheduleMarkers()})}
+ set hass(h){this.h=h;if(!this.isConnected||this._hassFrame)return;this._hassFrame=requestAnimationFrame(()=>{this._hassFrame=0;if(!this.isConnected)return;if(this.map&&typeof this.map.setConfig==='function'){try{this.map.hass=this.h}catch(err){console.warn('[Family Map Pro] Native map state update failed',mapErrorCode(err))}}this.render();this.scheduleMarkers()})}
  get hass(){return this.h}
  getCardSize(){return Math.max(5,Math.round((this._height||600)/56))}
  getGridOptions(){return {columns:12,rows:'auto',min_columns:6,min_rows:5}}
  connectedCallback(){window.addEventListener('resize',this._onViewport);window.visualViewport?.addEventListener('resize',this._onViewport);this.startFooterWatch();if(typeof ResizeObserver==='function'){this._observer=new ResizeObserver(()=>this.scheduleLayout(false));this._observer.observe(this.mapSlot)}this.scheduleLayout(true);this.render()}
- disconnectedCallback(){this.clearMapControlWatch();this.dialog.close();this.mapGeneration++;this.mapKey=null;window.removeEventListener('resize',this._onViewport);window.visualViewport?.removeEventListener('resize',this._onViewport);this.stopFooterWatch();if(this._hassFrame)cancelAnimationFrame(this._hassFrame);this._hassFrame=0;if(this._viewportTimer)clearTimeout(this._viewportTimer);this._viewportTimer=0;this._observer?.disconnect();this._observer=null;if(this._layoutFrame)cancelAnimationFrame(this._layoutFrame);this._layoutFrame=0;this._needsHeight=false}
+ disconnectedCallback(){this.clearMapControlWatch();this.dialog.close();this.mapGeneration++;this._mapTask++;this._mapLoading=false;this._pendingMap=null;this.mapKey=null;window.removeEventListener('resize',this._onViewport);window.visualViewport?.removeEventListener('resize',this._onViewport);this.stopFooterWatch();if(this._hassFrame)cancelAnimationFrame(this._hassFrame);this._hassFrame=0;if(this._viewportTimer)clearTimeout(this._viewportTimer);this._viewportTimer=0;this._observer?.disconnect();this._observer=null;if(this._layoutFrame)cancelAnimationFrame(this._layoutFrame);this._layoutFrame=0;this._needsHeight=false}
  scheduleLayout(measureHeight=false){this._needsHeight=this._needsHeight||measureHeight;if(!this.isConnected||this._layoutFrame)return;this._layoutFrame=requestAnimationFrame(()=>{this._layoutFrame=0;if(!this.isConnected)return;if(this._needsHeight){this._needsHeight=false;this.measureHeight()}if(this.h){const list=this.list;this.syncMap(this.tab==='people'||this.tab==='safety'?this.filtered(list):list,dict[lang(this.h)])}})}
  startFooterWatch(){this.stopFooterWatch();if(typeof ResizeObserver==='function')this._footerObserver=new ResizeObserver(()=>this.scheduleLayout(true));this._footerTimer=setTimeout(()=>{this._footerTimer=0;if(this.isConnected&&!this.ownerDocument.hidden)this.scheduleLayout(true)},1500)}
  stopFooterWatch(){if(this._footerTimer)clearTimeout(this._footerTimer);this._footerTimer=0;this._footerObserver?.disconnect();this._footerObserver=null;this._footerElements=[]}
@@ -189,6 +193,33 @@ class Card extends HTMLElement{
  const map=this.map;if(!map)return;
  Promise.resolve(map.updateComplete).then(()=>{if(this.map!==map||!this.isConnected)return;const host=this.mapElement();if(typeof host?.fitMap==='function')host.fitMap({unpause_autofit:true})}).catch(()=>{});
 }
+ async createNativeMap(config){
+ // HA's lazy loader can return an element before its custom element is defined.
+ // Some helper versions return a promise instead of an immediate element.
+ if(customElements.get('hui-map-card')){
+  const el=document.createElement('hui-map-card');el.hass=this.h;el.setConfig(config);return el
+ }
+ if(typeof window.loadCardHelpers!=='function')throw new Error('Map helpers unavailable');
+ const helpers=await withTimeout(window.loadCardHelpers());
+ if(typeof helpers?.createCardElement!=='function')throw new Error('Map helper unavailable');
+ const el=await withTimeout(helpers.createCardElement(config));
+ if(!el||el.localName==='hui-error-card')throw new Error('Native error card');
+ if(el.localName&&!customElements.get(el.localName)){
+  await withTimeout(customElements.whenDefined(el.localName));customElements.upgrade?.(el);
+ }
+ if(typeof el.setConfig!=='function')throw new Error('Native setConfig not ready');
+ // Set hass before the final configuration; wait for its initial rendering
+ // only after it has been attached to the document.
+ el.hass=this.h;el.setConfig(config);return el
+ }
+ showMapError(t,err){
+  const code=mapErrorCode(err);console.warn('[Family Map Pro] Map initialization failed',code,err?.name||'Error');
+  this.clearMapControlWatch();this._mapFailed=true;this.map=null;this.renderMapTools(t);
+  this.mapSlot.innerHTML=`<div class="map-error"><strong>${e(t.map)}</strong><small>${e(t.mapErrorDetail)} · ${e(code)}</small><button class="action" data-action="retry-map">${e(t.retryMap)}</button></div>`;
+ }
+ retryMap(){
+  this._mapTask++;this._mapLoading=false;this._pendingMap=null;this._mapFailed=false;this._basicMap=false;this.mapKey=null;this.scheduleLayout(false);
+ }
  async syncMap(list,t){
  const selected=list.find(p=>p.id===this.selected),visible=selected?[selected]:list;
  const zones=(this.mapZones??this.c.show_zones)!==false?Object.keys(this.h.states).filter(id=>id.startsWith('zone.')):[];
@@ -197,10 +228,35 @@ class Card extends HTMLElement{
  const entities=[...entries,...zones.map(id=>({entity:id,focus:id===this.zone})),...incidents.map(id=>({entity:id,focus:false,label_mode:'icon',color:'#d24459'}))];
  if(this.zone&&!zones.includes(this.zone))entities.push({entity:this.zone,focus:true});
  const config={type:'map',entities,aspect_ratio:this.mapRatio(),theme_mode:this.mapTheme||this.c.theme||'auto',map_style:this.mapStyle||this.c.style||'muted',auto_fit:true,fit_zones:!!this.zone,cluster:this.mapCluster,hours_to_show:this.tab==='history'?this.hours:0};
- const key=JSON.stringify(config);if(this.mapKey===key)return;this.mapKey=key;const g=++this.mapGeneration;
- if(!visible.length&&!this.zone){this.clearMapControlWatch();this.renderMapTools(t);this.mapSlot.innerHTML=`<div class="map-error">${e(t.noMatch)}</div>`;this.map=null;return}
- try{if(!this.map){const helpers=await window.loadCardHelpers();if(g!==this.mapGeneration||!this.isConnected)return;this.map=helpers.createCardElement(config);this.mapSlot.replaceChildren(this.map)}else this.map.setConfig(config);this.map.hass=this.h;this.watchMapControls()}catch(err){if(g===this.mapGeneration){this.clearMapControlWatch();this.renderMapTools(t);this.mapSlot.innerHTML=`<div class="map-error">${e(t.map)}</div>`;this.map=null;/* Keep the failed key to prevent an endless automatic retry loop. */}}
-}
+ const key=JSON.stringify(config);
+ if(!this.isConnected||this._mapFailed)return;
+ if(this._mapLoading){this._pendingMap={list,t};return}
+ if(this.mapKey===key&&this.map)return;
+ if(!visible.length&&!this.zone){
+  this.clearMapControlWatch();this.renderMapTools(t);this.mapSlot.innerHTML=`<div class="map-error">${e(t.noMatch)}</div>`;this.map=null;this.mapKey=key;return
+ }
+ const g=++this._mapTask;this._mapLoading=true;this._pendingMap=null;
+ const basic={type:'map',entities:entities.map(x=>typeof x==='string'?x:x.entity),aspect_ratio:config.aspect_ratio,hours_to_show:config.hours_to_show,auto_fit:true,cluster:config.cluster};
+ try{
+  let actual=this._basicMap?basic:config;
+  if(!this.map){
+   this.mapSlot.innerHTML=`<div class="map-error">${e(t.loadingMap)}</div>`;
+   let el;
+   try{el=await this.createNativeMap(actual)}catch(err){if(g!==this._mapTask||!this.isConnected)return;if(this._basicMap)throw err;el=await this.createNativeMap(basic);this._basicMap=true}
+   if(g!==this._mapTask||!this.isConnected)return;
+   this.map=el;this.mapSlot.replaceChildren(el);
+  }else{
+   try{this.map.hass=this.h;this.map.setConfig(actual)}
+   catch(err){if(this._basicMap)throw err;this.map.hass=this.h;this.map.setConfig(basic);this._basicMap=true}
+  }
+  this.map.hass=this.h;this.mapKey=key;
+  try{this.watchMapControls()}catch(err){console.warn('[Family Map Pro] Optional map controls unavailable',mapErrorCode(err))}
+ }catch(err){
+  if(g===this._mapTask&&this.isConnected)this.showMapError(t,err)
+ }finally{
+  if(g===this._mapTask){this._mapLoading=false;const pending=this._pendingMap;this._pendingMap=null;if(pending&&!this._mapFailed)this.scheduleLayout(false)}
+ }
+ }
  render(){
  if(!this.h)return;
  const t=dict[lang(this.h)],list=this.list,visible=this.filtered(list);
@@ -245,6 +301,7 @@ class Card extends HTMLElement{
  const b=ev.target.closest?.('[data-action]');if(!b)return;
  const a=b.dataset.action;
  if(a==='close'){this.dialog.close();return}
+ if(a==='retry-map'){this.retryMap();return}
  if(a==='general-settings'){this.showOptions();return}
  if(a==='map-layers'){this.showLayers();return}
  if(a==='family-select'){this.showFamily();return}
@@ -255,7 +312,7 @@ class Card extends HTMLElement{
  if(a==='toggle-sheet'){if(Date.now()<(this._ignoreHandleClick||0))return;this.panelOpen=!this.panelOpen;this.render();return}
  if(a==='toggle-grouping'){this.toggleGrouping();return}
  if(a==='zoom-in'||a==='zoom-out'){this.zoomNative(a==='zoom-in'?'in':'out');return}
- if(a==='all'){this.selected='';this.zone='';this.personFilter='all';this.mapKey=null;this.render();this.resetNativeFocus();return}
+ if(a==='all'){if(this._mapFailed){this.retryMap();return}this.selected='';this.zone='';this.personFilter='all';this.mapKey=null;this.render();this.resetNativeFocus();return}
  if(a.startsWith('theme:')){
   const v=a.slice(6);if(!['auto','light','dark'].includes(v))return;
   this.mapTheme=v;this.render();this.showOptions();return

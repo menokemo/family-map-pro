@@ -62,3 +62,7 @@ The header settings button opens general appearance and layout settings. The map
 ### Stability hotfix (v0.2.7)
 
 Removes recursive bottom hit testing and continuous footer polling. Footer discovery is bounded to 64 candidates in relevant roots, with one delayed scan and resize observation. Custom footers that are not detected can still use the visual editor's minimum bottom clearance. State updates and map layout work are coalesced, tiny aspect-ratio changes are ignored, closed tab contents are not rendered, and a failed map configuration is not retried continuously. The integration backend is unchanged. Device testing is required.
+
+### Map recovery hotfix (v0.2.8)
+
+Waits for the native map element definition, supports asynchronous card helpers, serializes initialization, and retries once using a minimal map configuration restricted to the same selected entities. If both attempts fail, the card displays a diagnostic code and manual Retry map button. Compatibility mode may omit custom map styles, marker colors and zone focus settings. The performance fixes from v0.2.7 remain in place. Real-device verification is still required.
