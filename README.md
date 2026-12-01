@@ -82,3 +82,7 @@ Photo markers and member lists accept local and absolute HTTPS entity pictures, 
 ### v0.3.2 — photo drop pins
 
 Standalone Leaflet engine is now on main. Person markers use a continuous teardrop silhouette with a circular photo and white border. A fallback person icon is rendered only without a photo or after an image loading error. The previous native engine is preserved on `backup-native-v0.2.9`. Real-device testing remains required.
+
+### v0.3.3 — photo stacking fix
+
+Leaflet's `.leaflet-map-pane svg` assigns z-index 200. The drop-pin SVG now explicitly sits below the isolated circular photo and fallback. Pin size, silhouette, image URL handling and GPS anchor are unchanged. Versioned releases are generated from main after syntax and unit tests via the publish-release workflow. Real-device visual verification remains required.
