@@ -6,7 +6,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN, USGS
-from .logic import coordinates, parse_usgs, nearby
+from .logic import coordinates, parse_usgs, parse_gdacs, nearby
 
 _LOGGER=logging.getLogger(__name__)
 
@@ -16,24 +16,43 @@ class FamilyCoordinator(DataUpdateCoordinator):
         self.settings={**entry.data,**entry.options}
         self.people=tuple(self.settings['people'])
         self.feed=[]; self.feed_ok=None; self.feed_at=None; self.feed_error=False
+        self.gdacs_feed=[]; self.gdacs_ok=None; self.gdacs_at=None
         self._unsubs=[]; self._seen={}; self._initialized=set(); self._queue=None
+    async def _fetch_usgs(self):
+        try:
+            async with asyncio.timeout(12):
+                async with async_get_clientsession(self.hass).get(USGS) as response:
+                    response.raise_for_status()
+                    self.feed=parse_usgs(await response.json(content_type=None))
+            self.feed_ok=True; self.feed_at=dt_util.utcnow()
+        except Exception as err:
+            self.feed_ok=False
+            _LOGGER.debug('USGS feed unavailable: %s',type(err).__name__)
+    async def _fetch_gdacs(self):
+        try:
+            now=dt_util.utcnow()
+            params={'eventlist':'TC;FL;VO;WF','alertlevel':'orange;red','fromdate':(now-timedelta(days=4)).date().isoformat(),'todate':now.date().isoformat()}
+            async with asyncio.timeout(12):
+                async with async_get_clientsession(self.hass).get('https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH',params=params) as response:
+                    response.raise_for_status()
+                    self.gdacs_feed=parse_gdacs(await response.json(content_type=None))
+            self.gdacs_ok=True; self.gdacs_at=now
+        except Exception as err:
+            self.gdacs_ok=False
+            _LOGGER.debug('GDACS feed unavailable: %s',type(err).__name__)
     async def _async_update_data(self):
-        if self.settings.get('usgs'):
-            try:
-                async with asyncio.timeout(15):
-                    async with async_get_clientsession(self.hass).get(USGS) as response:
-                        response.raise_for_status()
-                        self.feed=parse_usgs(await response.json(content_type=None))
-                self.feed_ok=True; self.feed_at=dt_util.utcnow(); self.feed_error=False
-            except (Exception) as err:
-                self.feed_ok=False; self.feed_error=True
-                _LOGGER.debug('USGS feed unavailable: %s',type(err).__name__)
+        tasks=[]
+        if self.settings.get('usgs'): tasks.append(self._fetch_usgs())
+        if self.settings.get('gdacs',True): tasks.append(self._fetch_gdacs())
+        if tasks: await asyncio.gather(*tasks)
         return self.snapshot()
     def snapshot(self):
         now=dt_util.utcnow()
         sources=set(self.settings.get('sources',[]))
         usable_feed=self.feed_at is not None and (now-self.feed_at).total_seconds()<900
-        incidents=list(self.feed) if usable_feed else []
+        usable_gdacs=self.settings.get('gdacs',True) and self.gdacs_at is not None and (now-self.gdacs_at).total_seconds()<900
+        incidents=list(self.feed) if usable_feed and self.settings.get('usgs') else []
+        if usable_gdacs: incidents.extend(self.gdacs_feed)
         present_sources=set()
         for state in self.hass.states.async_all('geo_location'):
             a=state.attributes; source=a.get('source')
@@ -42,7 +61,7 @@ class FamilyCoordinator(DataUpdateCoordinator):
             if pos is None: continue
             present_sources.add(source)
             incidents.append({'id':state.entity_id,'title':a.get('friendly_name',state.entity_id),'source':source,'category':'incident','latitude':pos[0],'longitude':pos[1],'entity_id':state.entity_id})
-        coverage='partial' if self.settings.get('usgs') and not self.feed_ok else 'limited' if sources or self.settings.get('usgs') else 'disabled'
+        coverage='partial' if (self.settings.get('usgs') and not self.feed_ok) or (self.settings.get('gdacs',True) and not self.gdacs_ok) else 'limited' if sources or self.settings.get('usgs') or self.settings.get('gdacs',True) else 'disabled'
         result={}
         for person in self.people:
             state=self.hass.states.get(person)
@@ -53,9 +72,9 @@ class FamilyCoordinator(DataUpdateCoordinator):
             age=(now-updated).total_seconds()/60 if updated else None
             # State timestamps are not proof of a new GPS fix.
             stale=not state or (tracker is not None and tracker.attributes.get("source_type") not in (None,"gps")) or state.state in ('unknown','unavailable') or pos is None or age is None or age>self.settings['stale_minutes']
-            found=[] if stale else nearby(pos,incidents,self.settings['radius_km'],self.settings['quake_radius_km'])
-            status='location_unavailable' if stale else 'coverage_unavailable' if coverage=='disabled' or (not usable_feed and not present_sources) else 'nearby_reports' if found else 'no_reports'
-            result[person]={'status':status,'coverage':coverage,'alerts':found[:30],'count':len(found) if status in ('nearby_reports','no_reports') else None,'location_updated':updated.isoformat() if updated else None,'location_age_minutes':round(age,1) if age is not None else None,'usgs_last_success':self.feed_at.isoformat() if self.feed_at else None,'usgs_status':'disabled' if not self.settings.get('usgs') else 'ok' if self.feed_ok else 'unavailable','configured_sources':sorted(sources),'sources_with_entities':sorted(present_sources)}
+            found=nearby(pos,incidents,self.settings['radius_km'],self.settings['quake_radius_km'],self.settings.get('disaster_radius_km',100)) if pos is not None else []
+            status='location_unavailable' if stale else 'coverage_unavailable' if coverage=='disabled' or (not (usable_feed and self.settings.get('usgs')) and not usable_gdacs and not present_sources) else 'nearby_reports' if found else 'no_reports'
+            result[person]={'status':status,'coverage':coverage,'alerts':found[:30],'count':len(found) if status in ('nearby_reports','no_reports') else None,'location_updated':updated.isoformat() if updated else None,'location_age_minutes':round(age,1) if age is not None else None,'usgs_last_success':self.feed_at.isoformat() if self.feed_at else None,'usgs_status':'disabled' if not self.settings.get('usgs') else 'ok' if self.feed_ok else 'unavailable','gdacs_status':'disabled' if not self.settings.get('gdacs',True) else 'ok' if self.gdacs_ok else 'unavailable','gdacs_last_success':self.gdacs_at.isoformat() if self.gdacs_at else None,'configured_sources':sorted(sources),'sources_with_entities':sorted(present_sources)}
         return result
     def start(self):
         # Listen only to explicitly selected people and configured geolocation sources.

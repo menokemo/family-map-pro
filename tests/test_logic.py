@@ -21,4 +21,11 @@ class TestLogic(unittest.TestCase):
         self.assertEqual(logic.nearby((0,0),[{'category':'incident','latitude':0,'longitude':0.01}],2,100)[0]['distance_km'],1.11)
     def test_invalid_feed(self):
         with self.assertRaises(ValueError):logic.parse_usgs({})
+    def test_gdacs(self):
+        p={'features':[{'properties':{'eventtype':'FL','eventid':123,'alertlevel':'Orange','name':'Example flood'},'geometry':{'type':'Point','coordinates':[0.5,0]}},{'properties':{'eventtype':'WF','eventid':124,'alertlevel':'Green'},'geometry':{'type':'Point','coordinates':[0,0]}}]}
+        data=logic.parse_gdacs(p)
+        self.assertEqual(len(data),1)
+        self.assertEqual(data[0]['category'],'flood')
+        self.assertEqual(len(logic.nearby((0,0),data,5,20,100)),1)
+        self.assertEqual(logic.nearby((0,0),data,5,20,10),[])
 if __name__=='__main__':unittest.main()

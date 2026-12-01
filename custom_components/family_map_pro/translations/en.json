@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Family Map Pro",
-        "description": "Choose consenting members. This is informational proximity monitoring, not an emergency warning service. USGS reports cover recent earthquakes only. Existing geo_location feeds must be configured separately.",
+        "description": "Choose consenting members. This is informational proximity monitoring, not an emergency warning service. USGS reports cover recent earthquakes only. Existing geo_location feeds must be configured separately. GDACS provides global major disaster report points, not local emergency warnings.",
         "data": {
           "people": "Family members",
           "consent": "I have permission from all selected members to display and monitor their shared location.",
@@ -12,7 +12,9 @@
           "radius_km": "Incident search radius (km)",
           "quake_radius_km": "Earthquake search radius (km)",
           "stale_minutes": "Maximum age of location entity updates (minutes)",
-          "notify_service": "Optional phone notification destination"
+          "notify_service": "Optional phone notification destination",
+          "gdacs": "GDACS major disaster reports",
+          "disaster_radius_km": "Disaster report search radius (km)"
         }
       }
     },
@@ -28,7 +30,7 @@
     "step": {
       "init": {
         "title": "Family Map Pro",
-        "description": "Choose consenting members. This is informational proximity monitoring, not an emergency warning service. USGS reports cover recent earthquakes only. Existing geo_location feeds must be configured separately.",
+        "description": "Choose consenting members. This is informational proximity monitoring, not an emergency warning service. USGS reports cover recent earthquakes only. Existing geo_location feeds must be configured separately. GDACS provides global major disaster report points, not local emergency warnings.",
         "data": {
           "people": "Family members",
           "consent": "I have permission from all selected members to display and monitor their shared location.",
@@ -37,7 +39,9 @@
           "radius_km": "Incident search radius (km)",
           "quake_radius_km": "Earthquake search radius (km)",
           "stale_minutes": "Maximum age of location entity updates (minutes)",
-          "notify_service": "Optional phone notification destination"
+          "notify_service": "Optional phone notification destination",
+          "gdacs": "GDACS major disaster reports",
+          "disaster_radius_km": "Disaster report search radius (km)"
         }
       }
     },

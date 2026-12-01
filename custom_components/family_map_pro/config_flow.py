@@ -12,6 +12,8 @@ def schema(hass, current=None):
         vol.Required('people', default=current.get('people', [])): selector.EntitySelector(selector.EntitySelectorConfig(domain='person', multiple=True)),
         vol.Required('consent', default=False): bool,
         vol.Required('usgs', default=current.get('usgs', True)): bool,
+        vol.Required('gdacs', default=current.get('gdacs', True)): bool,
+        vol.Required('disaster_radius_km', default=current.get('disaster_radius_km',100)): vol.All(vol.Coerce(float),vol.Range(min=1,max=500)),
         vol.Optional('sources', default=current.get('sources', [])): selector.SelectSelector(selector.SelectSelectorConfig(options=sources, multiple=True, custom_value=True)),
         vol.Required('radius_km', default=current.get('radius_km', 5)): vol.All(vol.Coerce(float), vol.Range(min=0.1,max=100)),
         vol.Required('quake_radius_km', default=current.get('quake_radius_km',100)): vol.All(vol.Coerce(float),vol.Range(min=1,max=500)),
