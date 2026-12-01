@@ -66,3 +66,7 @@ Removes recursive bottom hit testing and continuous footer polling. Footer disco
 ### Map recovery hotfix (v0.2.8)
 
 Waits for the native map element definition, supports asynchronous card helpers, serializes initialization, and retries once using a minimal map configuration restricted to the same selected entities. If both attempts fail, the card displays a diagnostic code and manual Retry map button. Compatibility mode may omit custom map styles, marker colors and zone focus settings. The performance fixes from v0.2.7 remain in place. Real-device verification is still required.
+
+### Stability rollback (v0.2.9)
+
+The frontend is based on the last user-confirmed working v0.2.4 code, with only the version and manual bottom clearance option added. Automatic footer detection, later map initialization changes and split settings dialogs are temporarily rolled back for isolation. Set Bottom clearance (px) in the visual editor to reserve room for a footer (0 by default). The integration backend, existing entities and configuration are unchanged. This is a rollback test, not a confirmed device-level fix.
