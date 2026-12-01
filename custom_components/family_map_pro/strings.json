@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Family Map Pro",
-        "description": "Choose consenting members. This is informational proximity monitoring, not an emergency warning service. USGS reports cover recent earthquakes only. Existing geo_location feeds must be configured separately. GDACS provides global major disaster report points, not local emergency warnings.",
+        "description": "Choose consenting members. This is informational proximity monitoring, not an emergency warning service. USGS reports cover recent earthquakes only. Existing geo_location feeds must be configured separately. GDACS provides global major disaster report points, not local emergency warnings. Optional Dutch sources are off by default. KNMI requires an Open Data API key. Existing selected geolocation sources, including 112hier, remain independent.",
         "data": {
           "people": "Family members",
           "consent": "I have permission from all selected members to display and monitor their shared location.",
@@ -14,7 +14,10 @@
           "stale_minutes": "Maximum age of location entity updates (minutes)",
           "notify_service": "Optional phone notification destination",
           "gdacs": "GDACS major disaster reports",
-          "disaster_radius_km": "Disaster report search radius (km)"
+          "disaster_radius_km": "Disaster report search radius (km)",
+          "ndw": "Netherlands: NDW current traffic incidents",
+          "knmi": "Netherlands: KNMI official weather warnings",
+          "knmi_api_key": "KNMI Open Data API key (only if KNMI enabled)"
         }
       }
     },
@@ -30,7 +33,7 @@
     "step": {
       "init": {
         "title": "Family Map Pro",
-        "description": "Choose consenting members. This is informational proximity monitoring, not an emergency warning service. USGS reports cover recent earthquakes only. Existing geo_location feeds must be configured separately. GDACS provides global major disaster report points, not local emergency warnings.",
+        "description": "Choose consenting members. This is informational proximity monitoring, not an emergency warning service. USGS reports cover recent earthquakes only. Existing geo_location feeds must be configured separately. GDACS provides global major disaster report points, not local emergency warnings. Optional Dutch sources are off by default. KNMI requires an Open Data API key. Existing selected geolocation sources, including 112hier, remain independent.",
         "data": {
           "people": "Family members",
           "consent": "I have permission from all selected members to display and monitor their shared location.",
@@ -41,7 +44,10 @@
           "stale_minutes": "Maximum age of location entity updates (minutes)",
           "notify_service": "Optional phone notification destination",
           "gdacs": "GDACS major disaster reports",
-          "disaster_radius_km": "Disaster report search radius (km)"
+          "disaster_radius_km": "Disaster report search radius (km)",
+          "ndw": "Netherlands: NDW current traffic incidents",
+          "knmi": "Netherlands: KNMI official weather warnings",
+          "knmi_api_key": "KNMI Open Data API key (only if KNMI enabled)"
         }
       }
     },

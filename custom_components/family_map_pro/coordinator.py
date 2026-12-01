@@ -1,12 +1,13 @@
 from datetime import timedelta
 import asyncio
 import logging
+from urllib.parse import quote, urlsplit
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN, USGS
-from .logic import coordinates, parse_usgs, parse_gdacs, nearby
+from .logic import coordinates, parse_usgs, parse_gdacs, nearby, parse_ndw, parse_knmi
 
 _LOGGER=logging.getLogger(__name__)
 
@@ -17,6 +18,8 @@ class FamilyCoordinator(DataUpdateCoordinator):
         self.people=tuple(self.settings['people'])
         self.feed=[]; self.feed_ok=None; self.feed_at=None; self.feed_error=False
         self.gdacs_feed=[]; self.gdacs_ok=None; self.gdacs_at=None
+        self.ndw_feed=[]; self.ndw_at=None; self.ndw_ok=False
+        self.knmi_feed=[]; self.knmi_at=None; self.knmi_ok=False; self.knmi_file=''; self.knmi_payload=None
         self._unsubs=[]; self._seen={}; self._initialized=set(); self._queue=None
     async def _fetch_usgs(self):
         try:
@@ -40,10 +43,61 @@ class FamilyCoordinator(DataUpdateCoordinator):
         except Exception as err:
             self.gdacs_ok=False
             _LOGGER.debug('GDACS feed unavailable: %s',type(err).__name__)
+    async def _fetch_ndw(self):
+        try:
+            async with asyncio.timeout(15):
+                async with async_get_clientsession(self.hass).get('https://opendata.ndw.nu/actueel_beeld.xml.gz') as response:
+                    response.raise_for_status()
+                    raw=await response.content.read(24*1024*1024+1)
+                    # Stream to completion rather than treating a short read as EOF.
+                    while not response.content.at_eof() and len(raw)<=24*1024*1024:
+                        raw+=await response.content.read(65536)
+            self.ndw_feed=await self.hass.async_add_executor_job(parse_ndw,raw,dt_util.utcnow())
+            self.ndw_at=dt_util.utcnow(); self.ndw_ok=True
+        except Exception as err:
+            self.ndw_ok=False
+            _LOGGER.debug('NDW feed unavailable: %s',type(err).__name__)
+
+    async def _fetch_knmi(self):
+        key=str(self.settings.get('knmi_api_key') or '').strip()
+        if not key: return
+        try:
+            # Cache snapshots; poll the catalogue at most once per 15 minutes.
+            now=dt_util.utcnow()
+            if self.knmi_at and (now-self.knmi_at).total_seconds()<900: return
+            self.knmi_at=now
+            url='https://api.dataplatform.knmi.nl/open-data/v1/datasets/KNMI-public-weather-warnings/versions/1.0/files'
+            session=async_get_clientsession(self.hass); headers={'Authorization':key}
+            async with asyncio.timeout(20):
+                async with session.get(url,headers=headers,params={'begin':'public_warnings','sorting':'desc','orderBy':'filename','maxKeys':10}) as r:
+                    r.raise_for_status(); listing=await r.json()
+                names=[f['filename'] for f in listing.get('files',[]) if isinstance(f.get('filename'),str) and f['filename'].startswith('public_warnings_') and f['filename'].endswith('.json')]
+                if not names: raise ValueError('No KNMI snapshots')
+                for name in names[:4]:
+                    if name==self.knmi_file and self.knmi_payload is not None:
+                        data=self.knmi_payload
+                    else:
+                        async with session.get(url+'/'+quote(name,safe='')+'/url',headers=headers) as r:
+                            r.raise_for_status(); link=(await r.json())['temporaryDownloadUrl']
+                        if urlsplit(link).scheme!='https': raise ValueError('Invalid download URL')
+                        # Never forward API credentials to the signed download URL.
+                        async with session.get(link) as r:
+                            r.raise_for_status(); data=await r.json(content_type=None)
+                    if (data.get('metadata') or {}).get('publication_type')=='test': continue
+                    feed=await self.hass.async_add_executor_job(parse_knmi,data,now)
+                    self.knmi_feed=feed; self.knmi_file=name; self.knmi_payload=data; self.knmi_ok=True
+                    return
+                raise ValueError('No operational KNMI snapshot')
+        except Exception as err:
+            self.knmi_ok=False
+            _LOGGER.debug('KNMI feed unavailable: %s',type(err).__name__)
+
     async def _async_update_data(self):
         tasks=[]
         if self.settings.get('usgs'): tasks.append(self._fetch_usgs())
         if self.settings.get('gdacs',True): tasks.append(self._fetch_gdacs())
+        if self.settings.get('ndw',False): tasks.append(self._fetch_ndw())
+        if self.settings.get('knmi',False): tasks.append(self._fetch_knmi())
         if tasks: await asyncio.gather(*tasks)
         return self.snapshot()
     def snapshot(self):
@@ -53,6 +107,10 @@ class FamilyCoordinator(DataUpdateCoordinator):
         usable_gdacs=self.settings.get('gdacs',True) and self.gdacs_at is not None and (now-self.gdacs_at).total_seconds()<900
         incidents=list(self.feed) if usable_feed and self.settings.get('usgs') else []
         if usable_gdacs: incidents.extend(self.gdacs_feed)
+        usable_ndw=self.settings.get('ndw',False) and self.ndw_ok and self.ndw_at is not None and (now-self.ndw_at).total_seconds()<900
+        usable_knmi=self.settings.get('knmi',False) and self.knmi_ok and self.knmi_at is not None and (now-self.knmi_at).total_seconds()<1800
+        if usable_ndw: incidents.extend(self.ndw_feed)
+        if usable_knmi: incidents.extend(self.knmi_feed)
         present_sources=set()
         for state in self.hass.states.async_all('geo_location'):
             a=state.attributes; source=a.get('source')
@@ -60,8 +118,10 @@ class FamilyCoordinator(DataUpdateCoordinator):
             pos=coordinates(a.get('latitude'),a.get('longitude'))
             if pos is None: continue
             present_sources.add(source)
-            incidents.append({'id':state.entity_id,'title':a.get('friendly_name',state.entity_id),'source':source,'category':'incident','latitude':pos[0],'longitude':pos[1],'entity_id':state.entity_id})
-        coverage='partial' if (self.settings.get('usgs') and not self.feed_ok) or (self.settings.get('gdacs',True) and not self.gdacs_ok) else 'limited' if sources or self.settings.get('usgs') or self.settings.get('gdacs',True) else 'disabled'
+            discipline=str(a.get('discipline') or a.get('service') or '').lower()
+            category='fire' if discipline in ('fire','brandweer') else 'traffic' if discipline in ('traffic','verkeer') else 'incident'
+            incidents.append({'id':state.entity_id,'title':a.get('friendly_name',state.entity_id),'source':source,'category':category,'latitude':pos[0],'longitude':pos[1],'entity_id':state.entity_id})
+        coverage='partial' if (self.settings.get('ndw',False) and not usable_ndw) or (self.settings.get('knmi',False) and not usable_knmi) or (self.settings.get('usgs') and not self.feed_ok) or (self.settings.get('gdacs',True) and not self.gdacs_ok) else 'limited' if sources or self.settings.get('usgs') or self.settings.get('gdacs',True) or self.settings.get('ndw',False) or self.settings.get('knmi',False) else 'disabled'
         result={}
         for person in self.people:
             state=self.hass.states.get(person)
@@ -72,9 +132,9 @@ class FamilyCoordinator(DataUpdateCoordinator):
             age=(now-updated).total_seconds()/60 if updated else None
             # State timestamps are not proof of a new GPS fix.
             stale=not state or (tracker is not None and tracker.attributes.get("source_type") not in (None,"gps")) or state.state in ('unknown','unavailable') or pos is None or age is None or age>self.settings['stale_minutes']
-            found=nearby(pos,incidents,self.settings['radius_km'],self.settings['quake_radius_km'],self.settings.get('disaster_radius_km',100)) if pos is not None else []
-            status='location_unavailable' if stale else 'coverage_unavailable' if coverage=='disabled' or (not (usable_feed and self.settings.get('usgs')) and not usable_gdacs and not present_sources) else 'nearby_reports' if found else 'no_reports'
-            result[person]={'status':status,'coverage':coverage,'alerts':found[:30],'count':len(found) if status in ('nearby_reports','no_reports') else None,'location_updated':updated.isoformat() if updated else None,'location_age_minutes':round(age,1) if age is not None else None,'usgs_last_success':self.feed_at.isoformat() if self.feed_at else None,'usgs_status':'disabled' if not self.settings.get('usgs') else 'ok' if self.feed_ok else 'unavailable','gdacs_status':'disabled' if not self.settings.get('gdacs',True) else 'ok' if self.gdacs_ok else 'unavailable','gdacs_last_success':self.gdacs_at.isoformat() if self.gdacs_at else None,'configured_sources':sorted(sources),'sources_with_entities':sorted(present_sources)}
+            found=nearby(pos,incidents,self.settings['radius_km'],self.settings['quake_radius_km'],self.settings.get('disaster_radius_km',100),now) if pos is not None else []
+            status='location_unavailable' if stale else 'coverage_unavailable' if coverage=='disabled' or (not (usable_feed and self.settings.get('usgs')) and not usable_gdacs and not usable_ndw and not usable_knmi and not present_sources) else 'nearby_reports' if found else 'no_reports'
+            result[person]={'status':status,'coverage':coverage,'alerts':found[:30],'count':len(found) if status in ('nearby_reports','no_reports') else None,'location_updated':updated.isoformat() if updated else None,'location_age_minutes':round(age,1) if age is not None else None,'usgs_last_success':self.feed_at.isoformat() if self.feed_at else None,'usgs_status':'disabled' if not self.settings.get('usgs') else 'ok' if self.feed_ok else 'unavailable','gdacs_status':'disabled' if not self.settings.get('gdacs',True) else 'ok' if self.gdacs_ok else 'unavailable','gdacs_last_success':self.gdacs_at.isoformat() if self.gdacs_at else None,'ndw_status':'disabled' if not self.settings.get('ndw',False) else 'ok' if usable_ndw else 'unavailable','knmi_status':'disabled' if not self.settings.get('knmi',False) else 'needs_key' if not self.settings.get('knmi_api_key') else 'ok' if usable_knmi else 'unavailable','configured_sources':sorted(sources),'sources_with_entities':sorted(present_sources)}
         return result
     def start(self):
         # Listen only to explicitly selected people and configured geolocation sources.
@@ -101,13 +161,13 @@ class FamilyCoordinator(DataUpdateCoordinator):
     def _notify(self):
         for person,data in (self.data or {}).items():
             if data['status'] not in ('nearby_reports','no_reports'): continue
-            ids={a['id'] for a in data['alerts']}
+            ids={a['id'] for a in data['alerts'] if not a.get('upcoming')}
             if person not in self._initialized:
                 self._initialized.add(person); self._seen[person]=ids; continue
             new=ids-self._seen.get(person,set())
             self._seen[person]=self._seen.get(person,set()) | ids
             for alert in data['alerts']:
-                if alert['id'] not in new: continue
+                if alert['id'] not in new or alert.get('upcoming'): continue
                 self.hass.bus.async_fire(DOMAIN+'_nearby_report',{'person':person,'incident':alert})
                 service=self.settings.get('notify_service','')
                 if service.startswith('notify.mobile_app_') and self.hass.services.has_service('notify',service.split('.',1)[1]):

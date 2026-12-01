@@ -28,4 +28,20 @@ class TestLogic(unittest.TestCase):
         self.assertEqual(data[0]['category'],'flood')
         self.assertEqual(len(logic.nearby((0,0),data,5,20,100)),1)
         self.assertEqual(logic.nearby((0,0),data,5,20,10),[])
+    def test_ndw(self):
+        from datetime import datetime, timezone
+        xml=b'<payloadPublication xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><situation><situationRecord id="1" xsi:type="Accident"><validityStatus>active</validityStatus><coordinatesForDisplay><latitude>52</latitude><longitude>5</longitude></coordinatesForDisplay></situationRecord><situationRecord id="2" xsi:type="Accident"><validityStatus>suspended</validityStatus></situationRecord></situation></payloadPublication>'
+        self.assertEqual(len(logic.parse_ndw(xml,datetime.now(timezone.utc))),1)
+    def test_knmi(self):
+        from datetime import datetime, timezone, timedelta
+        now=datetime.now(timezone.utc)
+        area={'type':'Polygon','coordinates':[[[4,51],[6,51],[6,53],[4,53],[4,51]]]}
+        part={'part_uuid':'part','status':'active','color':'orange','area':area,'onset':(now+timedelta(hours=1)).isoformat(),'expires':(now+timedelta(hours=3)).isoformat()}
+        data={'metadata':{'generated_at':now.isoformat(),'publication_type':'manual'},'num_warning_sets':1,'num_warnings':1,'warnings':[{'status':'active','operational_status':'Actual','warning_type':'warning','phenomenon':'wind','parts':[part]}]}
+        alerts=logic.parse_knmi(data,now)
+        self.assertEqual(len(alerts),1)
+        self.assertTrue(logic.nearby((52,5),alerts,5,100,100,now)[0]['upcoming'])
+        self.assertEqual(logic.nearby((54,5),alerts,5,100,100,now),[])
+        data['metadata']['publication_type']='test'
+        with self.assertRaises(ValueError): logic.parse_knmi(data,now)
 if __name__=='__main__':unittest.main()
