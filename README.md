@@ -1,96 +1,205 @@
 # Family Map Pro
 
-A Life360-inspired Home Assistant integration with a bundled dashboard card. Independent project, not affiliated with Life360. **v0.2.4 development preview — not an emergency service.**
+A Life360-inspired Home Assistant custom integration and bundled dashboard card for family location, phone battery levels, location history and nearby incident reports. Independent project, not affiliated with Life360.
 
-## Install
+**Current development version: v0.3.5** · Home Assistant 2025.6+ (declared minimum; compatibility testing ongoing) · HACS integration · English / Nederlands / العربية card UI.
 
-1. In HACS / Marketplace add `https://github.com/menokemo/family-map-pro` as a custom repository, category **Integration**. Install and restart Home Assistant.
-2. Settings → Devices & Services → Add integration → Family Map Pro. Choose only people who consent to location sharing and monitoring; choose optional feeds and notification destination.
-3. Refresh the browser / app and open Edit dashboard → Add card → Family Map Pro. The integration registers the bundled JavaScript as a dashboard resource in storage mode. If upgrading, redownload the main branch, restart Home Assistant, then refresh the frontend. The integration must be added under Devices & Services. No card YAML is intended. If automatic registration fails (or resources are managed in YAML), add `/family_map_pro/static/family-map-pro.js?v=0.2.4` as a JavaScript module under dashboard Resources for testing.
-4. Use the integration's options to change monitored people and sources. Removing a member from a card only changes display; remove them in integration options to stop monitoring. Delete leftover disabled/orphaned entities if necessary.
+> [!IMPORTANT]
+> Family Map Pro is informational proximity monitoring, not an emergency alert service. Use only with the informed consent of every monitored person. Missing reports never establish safety. Always follow official warnings and instructions.
 
-## Implemented in this preview
+## Contents
 
-- One config entry, explicit member selection, optional mobile_app notification service, configurable search radii and location age limit. One count sensor per selected person with public incident details.
-- USGS global earthquake feed (M2.5+, last 24 hours), fetched server-side every five minutes. Existing `geo_location` sources may be opted in separately. The integration calculates distance to the report coordinates, not danger or exposure. A feed's lack of entities does not establish safety. Unavailable/stale locations and missing feeds do not report a zero count. Cached USGS reports expire after 15 minutes; failed feed status is visible.
-- Local distance matching and in-memory deduplication (resets on reload; initial reports do not trigger pushes). New matches emit `family_map_pro_nearby_report` and can optionally notify a selected Companion App device. Push delivery is not guaranteed. This is not a critical alert channel. Person IDs and nearby incident details are included in optional notification messages and HA events.
-- Native HA map embedded in a custom purple card, member profiles, Places, Safety, History tabs, detail dialogs, visual editor, map theme/style, historical paths using Recorder, and English/Dutch/Arabic card strings. Existing geolocation feed markers appear in Safety mode; standalone USGS reports currently appear in the safety list, not as map pins. Battery only if the person entity provides a battery attribute. No separate mobile sensor matching yet.
+- [Features](#features)
+- [Installation and updates](#installation-and-updates)
+- [Configure the integration](#configure-the-integration)
+- [Safety providers](#safety-providers)
+- [Dashboard guide](#dashboard-guide)
+- [Battery setup](#battery-setup)
+- [Troubleshooting](#troubleshooting)
+- [Privacy and limitations](#privacy-and-limitations)
+- [Development and releases](#development-and-releases)
+- [Changelog](#changelog)
+
+## Features
+
+- Standalone, locally bundled Leaflet 1.9.4 map with OpenStreetMap tiles; no native HA map dependency or marker DOM polling.
+- Responsive app-style layout, fixed lower tab bar, collapsible panels and mobile-friendly controls.
+- Individual colored teardrop markers with person photos, grouping toggle, zoom, focus, zones and map expansion.
+- People, Places, Safety and History tabs; visual card editor, no YAML required for ordinary setup.
+- Phone battery detection from person/tracker attributes, matching battery sensor or manually assigned sensor.
+- Server-side safety matching: USGS, GDACS, optional Dutch NDW and KNMI, and existing Home Assistant geolocation feeds such as 112hier.
+- Nearby incident markers and KNMI warning polygons; source availability, incident details, category/distance filters and fit-to-reports.
+- Optional Companion App notifications and one safety sensor per consenting member.
+- Location history through Home Assistant Recorder; availability depends on retained history.
+
+## Installation and updates
+
+### First installation
+
+1. Open HACS / Marketplace → custom repositories (three-dot menu).
+2. Add `https://github.com/menokemo/family-map-pro` with category **Integration**.
+3. Download Family Map Pro and restart Home Assistant.
+4. Open **Settings → Devices & Services → Add integration → Family Map Pro**.
+5. Select the consenting family members, confirm permission, and configure your desired safety sources.
+6. Refresh the browser or Companion App. Open a dashboard → Edit dashboard → Add card → Family Map Pro.
+7. For an app-like full-height layout, use a dedicated panel view with Family Map Pro as the only card.
+
+The integration automatically serves its bundled frontend and attempts to register the dashboard resource in storage mode. Do not install a separate frontend card. If registration fails, add the JavaScript module in Dashboard Resources manually: `/family_map_pro/static/family-map-pro.js?v=0.3.5`. For later versions, use the installed version in the query string. Avoid duplicate resources.
+
+### Updates
+
+Use HACS → Family Map Pro → Update information (if available) → Update or Redownload the desired published release → Restart Home Assistant → refresh the frontend. The default branch is `main`. Versioned GitHub Releases are created by CI after checks; a commit on main does not necessarily mean a release is already downloadable. Check [Releases](https://github.com/menokemo/family-map-pro/releases) and [Actions](https://github.com/menokemo/family-map-pro/actions). A prerelease is not required for normal stable-version installation.
+
+Existing settings should remain in place. Do not remove and re-add the integration merely to update.
+
+## Configure the integration
+
+Open **Settings → Devices & Services → Family Map Pro → Configure**.
+
+| Option | Default for new configuration | Meaning |
+| --- | --- | --- |
+| Family members | None | Existing HA person entities to monitor |
+| Consent | Not confirmed | Required confirmation for selected members |
+| USGS | On | Global earthquake reports |
+| GDACS | On | Major global disaster report points |
+| NDW | Off | Dutch road incidents |
+| KNMI | Off | Dutch official weather warning areas |
+| KNMI API key | Empty | Required only when KNMI is enabled |
+| Existing geolocation feed sources | None | Select sources from installed integrations, e.g. 112hier |
+| Incident search radius | 5 km | Local point reports; configurable 0.1–100 km |
+| Earthquake search radius | 100 km | USGS reports; configurable 1–500 km |
+| Disaster search radius | 100 km | GDACS points; configurable 1–500 km |
+| Maximum location entity update age | 30 min | Configurable 5–1440 min; not proof of GPS freshness |
+| Notification destination | Disabled | Optional existing notify.mobile_app service |
+
+Existing selections are retained. The Dutch providers are individually opt-in and disabled by default for international users. Turn a provider off to stop fetching its feed. Remove an existing geolocation source from the selected list to stop monitoring it through Family Map Pro.
+
+Removing a member from the card only hides their display; remove them in integration options to stop monitoring.
+
+## Safety providers
+
+| Source | Coverage | Setup | Report representation |
+| --- | --- | --- | --- |
+| [USGS](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) | Global | Built-in; no key | M2.5+ earthquake points, recent day |
+| [GDACS](https://www.gdacs.org/) | Global | Built-in; no key | Major orange/red disaster report points: floods, wildfires, volcanoes and tropical cyclones |
+| [NDW](https://www.ndw.nu/) | Netherlands | Optional; no key | Supported active road incidents with WGS84 coordinates |
+| [KNMI](https://developer.dataplatform.knmi.nl/open-data-api) | Netherlands | Optional; own Open Data API key | Operational warning polygons, yellow/orange/red, current or upcoming |
+| Existing HA geo_location feeds | Depends on upstream | Install/configure upstream and select its source | Upstream reported coordinates, e.g. 112hier |
+
+These are implemented adapters, not a guarantee of complete or live coverage. The new Dutch adapters still require verification with live responses and real HA installations. USGS and GDACS report points do not represent the extent of an affected area.
+
+### NDW — Dutch road incidents
+
+Enable NDW in integration options and save. No additional HA integration or API key is needed. The adapter requests the official current-situation DATEX feed at `https://opendata.ndw.nu/actueel_beeld.xml.gz`, on the coordinator's five-minute polling cycle. It parses supported active accident, vehicle obstruction, road obstruction, animal presence, environmental hazard, abnormal traffic and road/lane restriction records with explicit WGS84 positions. Unsupported or unlocatable records are skipped; a nearby point is not a guarantee of road closure or driving conditions.
+
+### KNMI — Dutch weather warnings
+
+1. Obtain your own Open Data API key via the [KNMI Data Platform](https://developer.dataplatform.knmi.nl/open-data-api).
+2. Open integration options and enable KNMI.
+3. Enter the key in the password-type **KNMI Open Data API key** field, then save.
+4. In Safety, confirm that KNMI reports Available. Check official KNMI warnings independently.
+
+The adapter targets the public weather warning JSON snapshot dataset. It polls the catalogue at most once per 15 minutes, caches unchanged snapshots, excludes test/cancelled/expired records and checks each member's last known location against the warning polygon locally. The map can display matched warning areas in yellow, orange or red; upcoming warnings are distinguished and are not sent as immediate push alerts. Warnings are matched by area membership, not by distance to a province center. Feed schema, access and live coverage remain to be verified. KNMI data attribution: Royal Netherlands Meteorological Institute (KNMI), CC BY 4.0.
+
+### 112hier / existing emergency reports
+
+Family Map Pro does not duplicate the separate 112hier integration or directly fetch a second P2000 feed.
+
+1. Install and configure your chosen 112hier integration in Home Assistant.
+2. Check Developer Tools → States for its available `geo_location.*` entities and their `source`, latitude and longitude attributes.
+3. In Family Map Pro integration options, select the exact existing geolocation source (you may enter its value if it is not listed).
+4. Save. The integration uses selected available, geolocated reports near monitored members.
+
+To disable 112hier monitoring in Family Map Pro, remove its source from the selection. This does not disable the upstream integration. Report coverage, precision and categories depend on upstream data. Emergency dispatch reports do not establish that an incident is confirmed or dangerous to the member.
+
+### Notifications and source status
+
+Safety shows the availability of built-in providers and whether selected external sources have active geolocated entities. An external feed with no entities may have no incidents or may be unavailable; it cannot establish complete coverage. New nearby matches for eligible locations emit `family_map_pro_nearby_report` and may notify the selected mobile app destination. Initial matches are not pushed, and stale positions and upcoming KNMI warnings do not trigger immediate pushes. Deduplication is in memory and resets on reload. Delivery is not guaranteed. Follow official emergency channels.
+
+## Dashboard guide
+
+| Tab / control | Purpose |
+| --- | --- |
+| People | Member list, location, battery when available, status and detail dialog |
+| Places | Home Assistant zones and focus |
+| Safety | Nearby reports, source status, category/radius filters, incident details, fit reports |
+| History | Recorded paths when HA Recorder has the member's history |
+| Family title | Select or focus a member |
+| Header settings | Display preferences |
+| Map layers | Style, zones and nearby incident visibility |
+| Map toolbar | Expand, fit all, group/ungroup and zoom |
+| Tab bar / handle | Open or collapse the lower content panel |
+
+Incident points appear by default outside History; use Map layers to toggle them. Safety filters narrow the already retrieved results and cannot extend the backend search radius. A stale position can show reports around the last known location, explicitly marked as stale. Markers at the same coordinates may overlap when ungrouped.
+
+Map style choices are raster color filters, not satellite imagery or alternative map providers. In the visual editor you can choose members, card name, theme, style, zones and **Bottom clearance (px)** (0–400; reserve space for custom dashboard footers manually).
+
+### Person photos
+
+Set the person's picture in Home Assistant. The card uses supported local or absolute HTTPS entity pictures, with a tracker picture fallback. Each member has a colored drop-shaped marker and a circular photo; the default person icon is shown only when the image is absent or fails to load. External images can fail because of authentication, browser security or network restrictions. Prefer a local HA person picture.
+
+## Battery setup
+
+Automatic detection first checks an explicitly selected sensor, then person/tracker battery attributes and a uniquely matching battery sensor associated with the active tracker device or its exact entity-name prefix. It does not guess among ambiguous candidates. Values must be numeric percentages from 0 to 100; unavailable values are shown as missing, not as zero.
+
+If the battery percentage is missing:
+
+1. In the Home Assistant Companion App, enable the phone's battery level sensor if needed.
+2. In HA → Developer Tools → States, verify a numeric battery sensor for the correct phone, e.g. `sensor.my_phone_battery_level`.
+3. Edit dashboard → Family Map Pro → Edit → **Battery sensors**.
+4. For each member, choose the correct phone's sensor or **Automatic detection**, then save.
+
+The battery belongs to the selected phone sensor; verify that it is the right person's device. Display colors distinguish low, medium and higher levels. Battery data is not a live GPS update.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| No update in HACS | Check GitHub Releases, refresh repository information, and download the latest published version; commit SHA alone is not a release. |
+| Card missing or old design | Integration must be added under Devices & Services. Restart, refresh app/browser, and check dashboard resource URL/version and duplicate resources. |
+| No people | Confirm selected consenting people in integration options and card visual editor. Check their person entities and Family Map safety sensors. |
+| Blank map | Internet access to OpenStreetMap tiles, frontend resource loading, and browser console errors. |
+| Missing photo | Configure entity_picture on the HA person or tracker; prefer local pictures. |
+| Battery missing | Enable/check Companion App battery level sensor and assign it manually in the visual editor. |
+| No Safety reports | Check source status, configured source selection, coordinates, search radii and location age. Clear category/distance filters. A valid empty feed can be normal. |
+| NDW unavailable | Confirm it is enabled; check HA logs and network access to the NDW endpoint. Unsupported records may be skipped. |
+| KNMI API key required / unavailable | Check that KNMI is enabled and key is valid, and review HA logs. Never post the key in an issue. |
+| 112hier missing | Verify upstream geo_location entities, their exact source attribute, availability and coordinates. |
+| History empty | Check Recorder settings/retention and the entity's recorded history. |
+| Footer overlaps card | Increase Bottom clearance (px) in the visual editor. |
+
+For a bug report, include installed Family Map Pro and HA versions, browser/Companion App, the relevant provider status and sanitized errors. Redact coordinates, names, API keys, notification targets and other private details. Open [an issue](https://github.com/menokemo/family-map-pro/issues).
 
 ## Privacy and limitations
 
-The integration does not collect GPS itself; location comes from selected existing person entities. Use only with informed consent, and restrict Home Assistant access. State update age is not proof of a fresh GPS fix. Native map tiles may disclose the viewed region to map providers; optional notifications use the configured notification transport. Public USGS feed requests do not contain member coordinates. Recorder may retain location history and incident sensor attributes. Dashboard visibility is not an access-control boundary. Do not treat proximity, a missing report, or a stale position as evidence of safety. Follow official emergency instructions.
+Location comes from existing selected HA person entities; this project is not a GPS tracker. Restrict HA access and obtain consent. Card visibility is not an access-control boundary. Public incident feed requests do not include family coordinates; matching is local. Map tiles disclose the displayed region and client IP to the tile provider. External photo URLs can disclose IP to their host. The KNMI key is stored in HA configuration, not intentionally sent to the dashboard. Recorder can retain location history and incident sensor attributes. Optional notifications use the configured notification transport, and events include member IDs and incident details.
 
-Direct NDW, KNMI/MeteoAlarm, NL-Alert, P2000, GDACS feeds, weather polygons, trip summaries, charging/speed mapping, custom incident markers and persistent notification deduplication are future work. Existing geo_location sources require their own configuration. No real Home Assistant instance or mobile notification delivery has been tested. The automatic card registration mechanism and native map options require verification against the installed HA version. Minimum declared HA version is provisional (2025.6).
+The default OpenStreetMap raster tile service requires internet access; attribution is retained. Respect its [tile usage policy](https://operations.osmfoundation.org/policies/tiles/); no bulk/offline downloading. Sources can be incomplete, delayed or unavailable. Entity update time does not establish a fresh location fix. No report, old location or proximity calculation proves safety. There is no separate direct P2000 or NL-Alert adapter, satellite map, persistent notification deduplication or guaranteed emergency delivery. Live provider interoperability, mobile performance and compatibility across HA releases remain under testing. 
 
-## Development
+## Development and releases
 
 ```sh
 python -m unittest discover -s tests -v
 python -m compileall -q custom_components
 node --check custom_components/family_map_pro/frontend/family-map-pro.js
+node --check custom_components/family_map_pro/frontend/vendor/leaflet-1.9.4.mjs
 ```
 
-The repository is prepared for HACS validation, not yet accepted into its catalog. Select and add a license before general distribution. Official data: [USGS GeoJSON feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php). Map: [Home Assistant Map card](https://www.home-assistant.io/dashboards/map/).
-## v0.2.4 interface
+GitHub Actions runs checks before publishing a versioned release from main when the manifest version changes. Check the release and CI results rather than assuming success. Pure parser and geographic fixtures are included; they do not prove live feed compatibility.
 
-Bundled SVG icons, segmented tabs, member filters, incident category and distance display filters, map controls, native dialogs, and map theme options. The map uses Home Assistant's built-in map; only nearby reports backed by a geo_location entity are plotted. Direct USGS reports appear in the safety list. Radius filters only narrow reports already collected by the backend. No additional providers are enabled by this update.
+The integration is prepared for custom-repository HACS installation, not claimed to be accepted into the default catalog. A project license still needs to be selected before general distribution; the bundled Leaflet license is included in the vendor directory. The old native-map code is retained on `backup-native-v0.2.9`.
 
-### Collapsible tabs (v0.2.4)
+## Changelog
 
-The tab bar stays visible while its contents start collapsed. Tap any tab to open it, tap the same tab again to collapse it, or tap another tab to switch. Closing the panel preserves the active map view and filters. The setup notice remains visible when no configured members are available.
+| Version | Changes |
+| --- | --- |
+| 0.3.5 | Optional NDW and KNMI adapters, warning polygons, independent enable/disable, preserve 112hier selection |
+| 0.3.4 | Battery sensor discovery/manual assignment, safety source status, incident layers, GDACS |
+| 0.3.3 | Fix photo stacking above SVG pins; versioned release automation |
+| 0.3.2 | Teardrop photo markers; remove duplicate fallback icon; Leaflet on main |
+| 0.3.1 | Local/HTTPS photo compatibility and tracker fallback |
+| 0.3.0 | Standalone Leaflet preview |
+| 0.2.9 | Native engine stability rollback and manual footer clearance |
+| 0.2.4–0.2.8 | App-style layout, collapsible tabs, controls and experimental stability changes |
 
-### App-style layout (v0.2.4)
-
-The card fills the available mobile viewport below its initial dashboard position (bounded on desktop). Tabs remain at the bottom, and their scrollable content expands upward above them. The map uses the remaining measured area; tap a tab again or the sheet handle to collapse. A swipe on the handle opens or closes the sheet. Use a dedicated panel view containing only Family Map Pro for the closest full-screen app experience. Home Assistant's own header/navigation remains visible. Existing safety data and providers are unchanged.
-
-### Unified map controls (v0.2.4)
-
-Family Map Pro proxies native zoom actions through its own rounded purple controls and hides the original zoom buttons only when detected. On compatible Home Assistant versions the redundant native reset/grouping controls are hidden; reset focus is forwarded to the map and grouping remains in Map options. Unknown native controls remain available. Map attribution, scale and provider notices are not hidden. This uses internal Home Assistant map elements and is version-dependent.
-
-### Family photo markers and grouping (v0.2.4)
-
-A dedicated grouping toggle is available in the map toolbar. Person entries no longer force a text label mode, so Home Assistant can use their configured entity_picture. Compatible native entity markers get a colored circular border, pin tip and name label; they retain native map gestures and more-info behavior. Grouped markers depend on the native map engine, and markers at identical coordinates can still overlap when grouping is off. A local tracker picture can be used as a fallback. Set a person picture in Home Assistant if none is configured. Styling uses the native marker's open shadow DOM and may differ by Home Assistant version.
-
-### Footer-aware layout (v0.2.5)
-
-The responsive card reserves space for detected visible bottom navigation and footer elements, including accessible shadow DOM controls, and recalculates on viewport changes, footer resizing and periodic visibility checks. If a custom footer is not detected, set **Minimum bottom clearance (px)** in the visual card editor (default 0, range 0–400). The larger of automatic and manual clearance is used, not their sum. Detection is best effort; closed shadow roots and off-screen non-fixed footers may require manual clearance. Existing map and safety functions are unchanged.
-
-### Dedicated map actions (v0.2.6)
-
-The header settings button opens general appearance and layout settings. The map layers button opens only map style and zone visibility. Tapping the family title opens a member focus selector, not settings. Zoom, fit all, grouping and expand are direct actions. Changing a setting keeps its own dialog open. Reset display restores configured card defaults and default grouping/layout. Existing integration and footer handling are unchanged.
-
-### Stability hotfix (v0.2.7)
-
-Removes recursive bottom hit testing and continuous footer polling. Footer discovery is bounded to 64 candidates in relevant roots, with one delayed scan and resize observation. Custom footers that are not detected can still use the visual editor's minimum bottom clearance. State updates and map layout work are coalesced, tiny aspect-ratio changes are ignored, closed tab contents are not rendered, and a failed map configuration is not retried continuously. The integration backend is unchanged. Device testing is required.
-
-### Map recovery hotfix (v0.2.8)
-
-Waits for the native map element definition, supports asynchronous card helpers, serializes initialization, and retries once using a minimal map configuration restricted to the same selected entities. If both attempts fail, the card displays a diagnostic code and manual Retry map button. Compatibility mode may omit custom map styles, marker colors and zone focus settings. The performance fixes from v0.2.7 remain in place. Real-device verification is still required.
-
-### Stability rollback (v0.2.9)
-
-The frontend is based on the last user-confirmed working v0.2.4 code, with only the version and manual bottom clearance option added. Automatic footer detection, later map initialization changes and split settings dialogs are temporarily rolled back for isolation. Set Bottom clearance (px) in the visual editor to reserve room for a footer (0 by default). The integration backend, existing entities and configuration are unchanged. This is a rollback test, not a confirmed device-level fix.
-
-### Standalone Leaflet preview (v0.3.0)
-
-Experimental branch `leaflet-preview`. Uses a locally bundled, isolated Leaflet 1.9.4 library and OpenStreetMap raster tiles (network access required; attribution retained). No Home Assistant native map card or DOM observers for markers. People, zones, nearby reports (including direct USGS coordinates), independent photo markers, proximity clustering, and Recorder history use Leaflet layers. Map style choices are CSS raster filters, not separate providers. Manual footer clearance remains. Map tile requests disclose the displayed geographic area and client IP to the tile provider. OSM tile usage policy applies; no bulk/offline downloading. Co-located markers may overlap when clustering is disabled. Preview requires real mobile/browser testing; no production performance guarantee. Main remains unchanged.
-
-### Photo compatibility (v0.3.1 preview)
-
-Photo markers and member lists accept local and absolute HTTPS entity pictures, with a device tracker picture fallback and a visible default icon on image loading errors. The configured photo source is loaded directly by the browser; external images may disclose the client IP to their host. Images that require additional authentication or are blocked by the browser may still need a local HA person picture. Publish the experimental branch as a prerelease to install via HACS. Main is unchanged.
-
-### v0.3.2 — photo drop pins
-
-Standalone Leaflet engine is now on main. Person markers use a continuous teardrop silhouette with a circular photo and white border. A fallback person icon is rendered only without a photo or after an image loading error. The previous native engine is preserved on `backup-native-v0.2.9`. Real-device testing remains required.
-
-### v0.3.3 — photo stacking fix
-
-Leaflet's `.leaflet-map-pane svg` assigns z-index 200. The drop-pin SVG now explicitly sits below the isolated circular photo and fallback. Pin size, silhouette, image URL handling and GPS anchor are unchanged. Versioned releases are generated from main after syntax and unit tests via the publish-release workflow. Real-device visual verification remains required.
-
-### v0.3.4 — battery and safety coverage
-
-Battery discovery checks person/tracker attributes, same-device registry and exact tracker-name matching; explicit per-person battery selection is available in the visual editor. Ambiguous values are not guessed. Safety points appear on the map by default outside History and can be toggled in Map layers. Safety shows source availability, and fits the map to reports. Stale locations show reports near the last known point, explicitly marked as stale; no notifications are sent for stale positions. GDACS (Global Disaster Alert and Coordination System) major orange/red flood, wildfire, tropical cyclone and volcano reports are enabled by default with an adjustable 100 km search radius and opt-out in integration options. GDACS API is used as documented; live response and actual HA runtime still require testing. USGS remains available. Local traffic, fire dispatch and weather warnings still require configured geo_location sources; no reports does not mean safety. Public feeds receive no family GPS coordinates. Report points do not represent hazard boundaries.
-
-### v0.3.5 — optional Netherlands providers
-
-Enable NDW and/or KNMI in integration options; both default off. NDW reads official DATEX II v3 current-situation gzip XML and displays active supported traffic records with explicit WGS84 points (records without usable points or unverified schedules are skipped). KNMI uses the new public warning JSON snapshot API, requires your own free Open Data API key in integration options (https://developer.dataplatform.knmi.nl/open-data-api), and checks polygon membership locally. Upcoming operational warnings are labeled and do not trigger immediate push messages. Test/cancelled/expired records are excluded. The map draws actual warning polygons. KNMI catalogue polling is limited to 15 minutes and unchanged snapshots are cached. Attribution: NDW; KNMI Royal Netherlands Meteorological Institute, CC BY 4.0. No family coordinates or API keys are sent to map frontend by these feeds. Existing selected geo_location sources such as 112hier are preserved and can be removed from the source selector to disable. Its coverage depends on the upstream integration. No separate P2000 feed is added. Neither feed is an emergency service. Live feed validation and HA device tests remain required.
+See [release history](https://github.com/menokemo/family-map-pro/releases) and [commit history](https://github.com/menokemo/family-map-pro/commits/main/) for detailed changes. This README describes the current code, not superseded native-map preview behavior.
