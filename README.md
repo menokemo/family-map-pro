@@ -2,7 +2,7 @@
 
 A Life360-inspired Home Assistant custom integration and bundled dashboard card for family location, phone battery levels, location history and nearby incident reports. Independent project, not affiliated with Life360.
 
-**Current development version: v0.3.6** · Home Assistant 2025.6+ (declared minimum; compatibility testing ongoing) · HACS integration · English / Nederlands / العربية card UI.
+**Current development version: v0.3.7** · Home Assistant 2025.6+ (declared minimum; compatibility testing ongoing) · HACS integration · English / Nederlands / العربية card UI.
 
 > [!IMPORTANT]
 > Family Map Pro is informational proximity monitoring, not an emergency alert service. Use only with the informed consent of every monitored person. Missing reports never establish safety. Always follow official warnings and instructions.
@@ -44,7 +44,7 @@ A Life360-inspired Home Assistant custom integration and bundled dashboard card 
 6. Refresh the browser or Companion App. Open a dashboard → Edit dashboard → Add card → Family Map Pro.
 7. For an app-like full-height layout, use a dedicated panel view with Family Map Pro as the only card.
 
-The integration automatically serves its bundled frontend and attempts to register the dashboard resource in storage mode. Do not install a separate frontend card. If registration fails, add the JavaScript module in Dashboard Resources manually: `/family_map_pro/static/family-map-pro.js?v=0.3.6`. For later versions, use the installed version in the query string. Avoid duplicate resources.
+The integration automatically serves its bundled frontend and attempts to register the dashboard resource in storage mode. Do not install a separate frontend card. If registration fails, add the JavaScript module in Dashboard Resources manually: `/family_map_pro/static/family-map-pro.js?v=0.3.7`. For later versions, use the installed version in the query string. Avoid duplicate resources.
 
 ### Updates
 
@@ -139,6 +139,10 @@ Map style choices are raster color filters, not satellite imagery or alternative
 
 Set the person's picture in Home Assistant. The card uses supported local or absolute HTTPS entity pictures, with a tracker picture fallback. Each member has a colored drop-shaped marker and a circular photo; the default person icon is shown only when the image is absent or fails to load. External images can fail because of authentication, browser security or network restrictions. Prefer a local HA person picture.
 
+### Mobile and tablet layouts
+
+In the visual card editor, choose **Card layout**: Automatic (default), Mobile, or Tablet. Automatic uses a side panel at card widths of 760 px or more; forced Tablet uses it from 600 px and falls back to Mobile below that width to keep the map usable. Mobile preserves the collapsible bottom sheet. Tablet keeps the tabs and content in a scrollable side panel, with a large map alongside. Expand hides the side panel; collapse restores it. Display settings can override the layout temporarily until the card reloads; the visual editor saves the default per card. For a wall tablet, use a dedicated panel view and Tablet or Automatic. The same Leaflet map and integration data are used in both layouts; width changes resize the map rather than recreating it. Bottom clearance remains available. English, Dutch and Arabic labels are supported. Real-device and orientation testing remain required.
+
 ## Battery setup
 
 Automatic detection first checks an explicitly selected sensor, then person/tracker battery attributes and a uniquely matching battery sensor associated with the active tracker device or its exact entity-name prefix. It does not guess among ambiguous candidates. Values must be numeric percentages from 0 to 100; unavailable values are shown as missing, not as zero.
@@ -194,6 +198,7 @@ The integration is prepared for custom-repository HACS installation, not claimed
 
 | Version | Changes |
 | --- | --- |
+| 0.3.7 | Mobile/tablet layouts, automatic card-width detection, persistent visual editor and temporary display settings |
 | 0.3.6 | Separate map display and alert radii, 112hier Dutch service attributes, source counts, named zone layers and fit zones |
 | 0.3.5 | Optional NDW and KNMI adapters, warning polygons, independent enable/disable, preserve 112hier selection |
 | 0.3.4 | Battery sensor discovery/manual assignment, safety source status, incident layers, GDACS |

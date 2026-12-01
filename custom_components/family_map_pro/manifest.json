@@ -1,7 +1,7 @@
 {
   "domain": "family_map_pro",
   "name": "Family Map Pro",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "config_flow": true,
   "documentation": "https://github.com/menokemo/family-map-pro",
   "issue_tracker": "https://github.com/menokemo/family-map-pro/issues",
