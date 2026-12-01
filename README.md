@@ -1,12 +1,12 @@
 # Family Map Pro
 
-A Life360-inspired Home Assistant integration with a bundled dashboard card. Independent project, not affiliated with Life360. **v0.1.0 development preview — not an emergency service.**
+A Life360-inspired Home Assistant integration with a bundled dashboard card. Independent project, not affiliated with Life360. **v0.1.1 development preview — not an emergency service.**
 
 ## Install
 
 1. In HACS / Marketplace add `https://github.com/menokemo/family-map-pro` as a custom repository, category **Integration**. Install and restart Home Assistant.
 2. Settings → Devices & Services → Add integration → Family Map Pro. Choose only people who consent to location sharing and monitoring; choose optional feeds and notification destination.
-3. Refresh the browser / app and open Edit dashboard → Add card → Family Map Pro. The integration attempts to register the bundled card automatically. No card YAML is intended. If automatic registration fails, add `/family_map_pro/static/family-map-pro.js?v=0.1.0` as a JavaScript module under dashboard Resources for testing.
+3. Refresh the browser / app and open Edit dashboard → Add card → Family Map Pro. The integration registers the bundled JavaScript as a dashboard resource in storage mode. If upgrading, redownload the main branch, restart Home Assistant, then refresh the frontend. The integration must be added under Devices & Services. No card YAML is intended. If automatic registration fails (or resources are managed in YAML), add `/family_map_pro/static/family-map-pro.js?v=0.1.1` as a JavaScript module under dashboard Resources for testing.
 4. Use the integration's options to change monitored people and sources. Removing a member from a card only changes display; remove them in integration options to stop monitoring. Delete leftover disabled/orphaned entities if necessary.
 
 ## Implemented in this preview

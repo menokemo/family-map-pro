@@ -1,1 +1,23 @@
-{"domain":"family_map_pro","name":"Family Map Pro","version":"0.1.0","config_flow":true,"documentation":"https://github.com/menokemo/family-map-pro","issue_tracker":"https://github.com/menokemo/family-map-pro/issues","codeowners":["@menokemo"],"dependencies":["frontend","http"],"after_dependencies":["person","geo_location"],"iot_class":"cloud_polling","integration_type":"service","requirements":[]}
+{
+  "domain": "family_map_pro",
+  "name": "Family Map Pro",
+  "version": "0.1.1",
+  "config_flow": true,
+  "documentation": "https://github.com/menokemo/family-map-pro",
+  "issue_tracker": "https://github.com/menokemo/family-map-pro/issues",
+  "codeowners": [
+    "@menokemo"
+  ],
+  "dependencies": [
+    "frontend",
+    "http",
+    "lovelace"
+  ],
+  "after_dependencies": [
+    "person",
+    "geo_location"
+  ],
+  "iot_class": "cloud_polling",
+  "integration_type": "service",
+  "requirements": []
+}

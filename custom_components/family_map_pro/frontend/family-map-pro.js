@@ -1,4 +1,4 @@
-/* Family Map Pro v0.1.0. No external JS dependencies. */
+/* Family Map Pro v0.1.1. No external JS dependencies. */
 (() => {
 'use strict';
 const TAG='family-map-pro', EDITOR=TAG+'-editor';
@@ -40,5 +40,5 @@ class Editor extends HTMLElement{
  set hass(h){this.h=h;this.render()}
  render(){const t=dict[lang(this.h)],list=members(this.h);const html=`<style>${css}</style><div class="edit"><label>${e(t.name)}<input data-key="name" value="${e(this.c.name||'')}"></label><h4>${e(t.people)}</h4>${list.map(p=>`<label class="check"><input type="checkbox" data-key="member" value="${e(p.id)}" ${!Array.isArray(this.c.members)||this.c.members.includes(p.id)?'checked':''}>${e(p.person.attributes.friendly_name||p.id)}</label>`).join('')||e(t.setup)}<label>${e(t.theme)}<select data-key="theme">${['auto','light','dark'].map(v=>`<option value="${v}" ${(this.c.theme||'auto')===v?'selected':''}>${v}</option>`).join('')}</select></label><label>${e(t.style)}<select data-key="style">${['default','muted','natural','gray','colorful'].map(v=>`<option value="${v}" ${(this.c.style||'muted')===v?'selected':''}>${v}</option>`).join('')}</select></label><label class="check"><input type="checkbox" data-key="show_zones" ${this.c.show_zones!==false?'checked':''}>${e(t.zones)}</label></div>`;if(this._html!==html){this._html=html;this.shadowRoot.innerHTML=html}}
 }
-if(!customElements.get(TAG))customElements.define(TAG,Card);if(!customElements.get(EDITOR))customElements.define(EDITOR,Editor);window.customCards=window.customCards||[];if(!window.customCards.some(c=>c.type===TAG))window.customCards.push({type:TAG,name:'Family Map Pro',description:'Family location and nearby safety reports.',preview:true});
+if(!customElements.get(TAG))customElements.define(TAG,Card);if(!customElements.get(EDITOR))customElements.define(EDITOR,Editor);window.customCards=window.customCards||[];if(!window.customCards.some(c=>c.type===TAG))window.customCards.push({type:TAG,name:'Family Map Pro',description:'Family location and nearby safety reports.',preview:true,documentationURL:'https://github.com/menokemo/family-map-pro'});
 })();
