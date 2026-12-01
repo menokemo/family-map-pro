@@ -70,3 +70,7 @@ Waits for the native map element definition, supports asynchronous card helpers,
 ### Stability rollback (v0.2.9)
 
 The frontend is based on the last user-confirmed working v0.2.4 code, with only the version and manual bottom clearance option added. Automatic footer detection, later map initialization changes and split settings dialogs are temporarily rolled back for isolation. Set Bottom clearance (px) in the visual editor to reserve room for a footer (0 by default). The integration backend, existing entities and configuration are unchanged. This is a rollback test, not a confirmed device-level fix.
+
+### Standalone Leaflet preview (v0.3.0)
+
+Experimental branch `leaflet-preview`. Uses a locally bundled, isolated Leaflet 1.9.4 library and OpenStreetMap raster tiles (network access required; attribution retained). No Home Assistant native map card or DOM observers for markers. People, zones, nearby reports (including direct USGS coordinates), independent photo markers, proximity clustering, and Recorder history use Leaflet layers. Map style choices are CSS raster filters, not separate providers. Manual footer clearance remains. Map tile requests disclose the displayed geographic area and client IP to the tile provider. OSM tile usage policy applies; no bulk/offline downloading. Co-located markers may overlap when clustering is disabled. Preview requires real mobile/browser testing; no production performance guarantee. Main remains unchanged.

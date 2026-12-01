@@ -1,4 +1,4 @@
-/* Family Map Pro v0.2.9. No external JS dependencies. */
+/* Family Map Pro v0.3.0 — standalone Leaflet 1.9.4 preview. */
 (() => {
 'use strict';
 const TAG='family-map-pro', EDITOR=TAG+'-editor';
@@ -8,6 +8,7 @@ for(const [l,values] of Object.entries({"en":{"filters":"Filters","traffic":"Tra
 Object.assign(dict.en,{ungroup:'Separate markers',grouped:'Markers grouped',separated:'Markers separate'});Object.assign(dict.nl,{ungroup:'Markeringen scheiden',grouped:'Markeringen gegroepeerd',separated:'Markeringen apart'});Object.assign(dict.ar,{ungroup:'فصل العلامات',grouped:'العلامات مجمعة',separated:'العلامات منفصلة'});
 Object.assign(dict.en,{footerSpace:'Bottom clearance (px)',footerHint:'Reserve space for a custom dashboard footer. 0 means no extra space.'});Object.assign(dict.nl,{footerSpace:'Ruimte onderaan (px)',footerHint:'Reserveer ruimte voor een aangepaste navigatiebalk. 0 betekent geen extra ruimte.'});Object.assign(dict.ar,{footerSpace:'مساحة الفوتر (بكسل)',footerHint:'اترك مساحة لشريط التنقل السفلي. 0 يعني بدون مساحة إضافية.'});
 function bottomClearance(value){const n=Number(value);return Number.isFinite(n)?Math.min(400,Math.max(0,Math.round(n))):0}
+Object.assign(dict.en,{mapLayers:'Map layers',generalSettings:'Display settings',mapAppearance:'Map appearance',resetDisplay:'Reset display options',choosePerson:'Focus on a family member',allPeople:'Show all members',appearance:'Appearance',layout:'Layout',defaultView:'Default view',expandedView:'Expanded map',displayMode:'Map size',retryMap:'Retry map',loadingMap:'Loading map…',historyLoading:'Loading location history…',historyUnavailable:'History unavailable',historyEmpty:'No recorded GPS history',tilesUnavailable:'Map tiles unavailable. Check your internet connection.',mapProvider:'Map provider',mapPrivacy:'Map tiles are requested from an external provider; the displayed map area is visible to that provider.',showRadius:'Show search radius',mapStyleNote:'Raster styles change appearance, not the underlying map data.'});Object.assign(dict.nl,{mapLayers:'Kaartlagen',generalSettings:'Weergave-instellingen',mapAppearance:'Kaartweergave',resetDisplay:'Weergave herstellen',choosePerson:'Focus op een familielid',allPeople:'Toon alle leden',appearance:'Uiterlijk',layout:'Indeling',defaultView:'Standaardweergave',expandedView:'Vergrote kaart',displayMode:'Kaartgrootte',retryMap:'Kaart opnieuw laden',loadingMap:'Kaart laden…',historyLoading:'Locatiegeschiedenis laden…',historyUnavailable:'Geschiedenis niet beschikbaar',historyEmpty:'Geen opgeslagen GPS-geschiedenis',tilesUnavailable:'Kaarttegels niet beschikbaar. Controleer uw internetverbinding.',mapProvider:'Kaartprovider',mapPrivacy:'Kaarttegels komen van een externe provider die het weergegeven gebied kan zien.',showRadius:'Zoekradius tonen',mapStyleNote:'Rasterstijlen veranderen het uiterlijk, niet de kaartgegevens.'});Object.assign(dict.ar,{mapLayers:'طبقات الخريطة',generalSettings:'إعدادات العرض',mapAppearance:'مظهر الخريطة',resetDisplay:'إعادة ضبط العرض',choosePerson:'التركيز على فرد من العائلة',allPeople:'عرض جميع الأفراد',appearance:'المظهر',layout:'التخطيط',defaultView:'العرض العادي',expandedView:'خريطة موسعة',displayMode:'حجم الخريطة',retryMap:'إعادة تحميل الخريطة',loadingMap:'جارٍ تحميل الخريطة…',historyLoading:'جارٍ تحميل سجل المواقع…',historyUnavailable:'السجل غير متاح',historyEmpty:'لا يوجد سجل GPS محفوظ',tilesUnavailable:'تعذر تحميل بلاطات الخريطة. تحقق من الإنترنت.',mapProvider:'مزود الخرائط',mapPrivacy:'تُطلب بلاطات الخريطة من مزود خارجي يستطيع معرفة المنطقة المعروضة.',showRadius:'عرض نطاق البحث',mapStyleNote:'أنماط الراستر تغير المظهر فقط وليس بيانات الخريطة.'});
 const lang=h=>{let l=(h?.locale?.language||h?.language||'en').split(/[-_]/)[0];return dict[l]?l:'en'};
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safePic=(url)=>typeof url==='string'&&url.startsWith('/')&&!url.startsWith('//')?url:'';
@@ -17,15 +18,35 @@ const collapseCSS=`.content[hidden]{display:none!important}.bottom.is-collapsed 
 const appCSS="\n/* Mobile app shell: fixed height, flexing map and upward-opening sheet. */\n:host{display:block;min-width:0;--fm-fallback-height:clamp(440px,76vh,780px)}\n@media(max-width:850px){:host{--fm-fallback-height:calc(100vh - 76px)}@supports(height:100dvh){:host{--fm-fallback-height:calc(100dvh - 76px)}}}\nha-card.fm-app{display:flex;flex-direction:column;position:relative;isolation:isolate;width:100%;height:var(--fm-height,var(--fm-fallback-height));min-height:250px;max-width:100%;overflow:hidden;border-radius:24px}\n.fm-app>header{flex:0 0 auto;min-height:62px;padding:12px 14px;z-index:4}\n.fm-app .map-wrap{flex:1 1 0;min-height:76px;position:relative;overflow:hidden}\n.fm-app .map-wrap.expanded,.fm-app .map-wrap.expanded .map{min-height:0}\n.fm-app .map{position:absolute;inset:0;min-height:0;width:100%;height:100%;overflow:hidden}\n.fm-app .map>*{width:100%;height:100%;display:block}\n.fm-app .map-tools{top:10px;inset-inline-end:10px;gap:7px}\n.fm-app .map-tools button{width:38px;height:38px}\n.fm-app .bottom{position:relative;flex:0 0 auto;display:flex;flex-direction:column;max-height:calc(var(--fm-height,var(--fm-fallback-height)) * .64);min-height:0;margin:0;padding:0 12px max(5px,env(safe-area-inset-bottom,0px));border-radius:20px 20px 0 0;box-shadow:0 -6px 24px #27204018;z-index:3}\n.fm-app .sheet-handle{display:grid;place-items:center;min-height:22px;width:100%;padding:0;flex:0 0 auto;touch-action:none}\n.fm-app .handle{display:block;width:34px;height:4px;margin:0;background:var(--line)}\n.fm-app .content{min-height:0;flex:0 1 auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding:0 2px 8px;max-height:calc(var(--fm-height,var(--fm-fallback-height)) * .43)}\n.fm-app .content[hidden]{display:none!important}\n.fm-app .content:not([hidden]){animation:fm-sheet-rise .22s cubic-bezier(.2,.8,.2,1)}\n@keyframes fm-sheet-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}\n.fm-app .tabs{flex:0 0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0!important;padding:4px;border-radius:16px;background:var(--lavender)}\n.fm-app .tab{min-height:56px;padding:5px 1px;gap:3px;line-height:1.15}\n.fm-app .tab .tab-arrow{transform:none;opacity:.7}.fm-app .tab[aria-expanded=true] .tab-arrow{transform:rotate(180deg)}\n.fm-app .foot{flex:0 0 auto;padding:5px 2px 0!important;font-size:10px;line-height:1.3}\n.fm-app .map-wrap.expanded~.bottom .foot{display:none}\n@media(max-width:850px){ha-card.fm-app{border-radius:20px}.fm-app .tab{min-height:57px}.fm-app .map-tools button{width:40px;height:40px}}\n@media(max-height:500px){.fm-app>header{padding:7px 12px;min-height:48px}.fm-app>header .logo{height:34px;width:34px}.fm-app .heading strong{font-size:16px}.fm-app .tab{min-height:43px;gap:2px}.fm-app .tab>.fm-icon{width:17px;height:17px}.fm-app .sheet-handle{min-height:15px}.fm-app .foot{font-size:9px}.fm-app .content{max-height:calc(var(--fm-height,var(--fm-fallback-height)) * .35)}}\n@media(prefers-reduced-motion:reduce){.fm-app .content:not([hidden]){animation:none}.fm-app .tab .tab-arrow{transition:none}}\n";
 function appHeight(viewHeight,top,mobile,expanded,bottom=0){const reserve=top>=0&&top<viewHeight*.55?Math.max(0,top):mobile?64:24;const available=Math.max(250,Math.floor(viewHeight-reserve-bottomClearance(bottom)-6));return mobile?available:Math.min(expanded?900:760,available)}
 const controlsCSS=".fm-app .map-tools{display:flex;flex-direction:column;align-items:center;gap:7px;max-height:calc(100% - 24px);overflow-y:auto;scrollbar-width:none;padding:2px;margin:-2px;overscroll-behavior:contain}.fm-app .map-tools::-webkit-scrollbar{display:none}.fm-app .map-tools button{flex:none;width:40px;height:40px;border-radius:13px;background:var(--bg);color:var(--purple);box-shadow:0 3px 14px #25354526}.fm-app .map-tools button:hover{background:var(--lavender)}.fm-app .map-tools .zoom-separator{width:24px;height:1px;background:var(--line);flex:none;pointer-events:none}@media(max-height:500px){.fm-app .map-tools{gap:4px}.fm-app .map-tools button{width:34px;height:34px}.fm-app .map-tools .fm-icon{width:18px;height:18px}}";
-const markerCSS=`
-:host([data-fm-person]){display:inline-block;position:relative;vertical-align:middle;--ha-marker-size:48px;--ha-marker-border-radius:50%;--ha-marker-color:var(--fm-person-color,#7856db);--ha-marker-selected-color:var(--fm-person-color,#7856db);overflow:visible!important}
-:host([data-fm-person]) .marker{position:relative;width:48px!important;height:48px!important;box-sizing:border-box;border:3px solid var(--fm-person-color,#7856db)!important;border-radius:50%!important;background:var(--card-background-color,#fff);box-shadow:0 0 0 2px #fff,0 3px 9px #241c3950!important;overflow:hidden!important;font-weight:750;color:var(--fm-person-color,#7856db)}
-:host([data-fm-person]) .entity-picture{width:100%;height:100%;border-radius:50%;background-size:cover!important;background-position:center!important}
-:host([data-fm-person])::before{content:"";position:absolute;z-index:-1;left:50%;top:43px;transform:translateX(-50%);border-top:12px solid var(--fm-person-color,#7856db);border-left:8px solid transparent;border-right:8px solid transparent;pointer-events:none}
-:host([data-fm-person])::after{content:attr(data-fm-name);position:absolute;z-index:2;left:50%;top:57px;transform:translateX(-50%);max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 9px;border-radius:20px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#273142);box-shadow:0 2px 6px #241c3929;font:700 11px/1.35 var(--primary-font-family,Arial,sans-serif);pointer-events:none}
-`;
-const clusterCSS=`.marker-cluster div{background:#7856db!important;color:#fff!important;border:3px solid #fff!important;box-shadow:0 0 0 4px #7856db44,0 3px 10px #241c3933!important;font-weight:750}.marker-cluster{background:#7856db28!important;border-radius:50%}.leaflet-marker-pane ha-entity-marker[data-fm-person]{overflow:visible!important}`;
 const groupButtonCSS=`.fm-app .map-tools button.group-active{background:var(--purple);color:white}.fm-app .map-tools button.group-active:hover{background:#6545c5}`;
+const engineCSS="\n.fm-app .map{direction:ltr;isolation:isolate;background:#e8ece8}\n.fm-app .map[data-dark=\"true\"]{background:#242d32}\n.fm-app .map .leaflet-container{font-family:var(--primary-font-family,Arial,sans-serif);background:transparent}\n.fm-person-pin,.fm-cluster-pin,.fm-incident-pin{border:0!important;background:none!important}\n.fm-pin-photo{width:46px;height:46px;border:3px solid var(--pin);border-radius:50%;background:var(--pin);box-shadow:0 0 0 2px white,0 3px 8px #0005;display:grid;place-items:center;overflow:hidden;color:white;position:relative}\n.fm-pin-photo img{width:100%;height:100%;object-fit:cover}\n.fm-pin-photo .fm-icon{width:26px;height:26px}\n.fm-pin-tip{width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:11px solid var(--pin);margin:-1px auto 0}\n.fm-pin-name{position:absolute;top:59px;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:132px;text-overflow:ellipsis;overflow:hidden;padding:4px 9px;border-radius:20px;background:var(--bg);color:var(--fg);font-size:11px;font-weight:750;box-shadow:0 2px 6px #0003}\n.fm-cluster-disc{width:44px;height:44px;border-radius:50%;background:#7856db;border:3px solid white;color:white;display:grid;place-items:center;font-size:19px;font-weight:750;box-shadow:0 0 0 5px #7856db44,0 3px 9px #0003}\n.fm-incident-disc{width:34px;height:34px;display:grid;place-items:center;border:2px solid white;border-radius:12px;background:var(--incident);color:white;box-shadow:0 3px 8px #0004}\n.fm-incident-disc .fm-icon{width:20px;height:20px}\n.fm-app .leaflet-control-attribution{font-size:10px;background:var(--bg);color:var(--muted);max-width:calc(100% - 8px);white-space:normal;line-height:1.3}\n.fm-app .leaflet-control-attribution a{color:var(--purple)}\n.fm-app .map-tools{z-index:500;pointer-events:none}\n.fm-app .map-tools button{pointer-events:auto}\n.fm-app .map-top{z-index:500}\n.fm-map-status{position:absolute;z-index:510;left:8px;bottom:24px;max-width:calc(100% - 66px);background:var(--bg);border-radius:12px;padding:8px 11px;color:var(--fg);font-size:12px;box-shadow:0 2px 8px #0003;pointer-events:none}\n.fm-map-status[hidden]{display:none}\n.fm-app .map-error{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:24px 58px 24px 15px}\n.fm-app .map-error .action{max-width:170px}\n.fm-app .map-wrap{contain:layout size}\n.fm-app .map .leaflet-tile-pane{filter:var(--fm-tile-filter,none)}\n";
+let leafletPromise=null;
+function loadLeaflet(){
+ if(!leafletPromise){
+  leafletPromise=import('/family_map_pro/static/vendor/leaflet-1.9.4.mjs').then(m=>m.default).catch(err=>{leafletPromise=null;throw err});
+ }
+ return leafletPromise
+}
+function gps(a){
+ if(a?.latitude==null||a?.longitude==null||typeof a.latitude==='boolean'||typeof a.longitude==='boolean')return null;
+ const lat=Number(a.latitude),lon=Number(a.longitude);
+ return Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180?[lat,lon]:null
+}
+function samePos(a,b){return !!a&&!!b&&a[0]===b[0]&&a[1]===b[1]}
+function groupNearby(points,project,threshold=56){
+ const groups=[];
+ for(const point of points){
+  const px=project(point.pos);let group=groups.find(g=>Math.hypot(g.x-px.x,g.y-px.y)<threshold);
+  if(!group){group={x:px.x,y:px.y,items:[]};groups.push(group)}
+  group.items.push(point)
+ }
+ return groups
+}
+function tileFilter(theme,style){
+ const dark=theme==='dark';
+ if(dark)return 'invert(92%) hue-rotate(180deg) saturate(.72) brightness(.83)';
+ return style==='gray'?'grayscale(1)':style==='muted'?'saturate(.64) contrast(.96)':style==='colorful'?'saturate(1.25)':style==='natural'?'saturate(.85)':'none'
+}
 const members=h=>Object.entries(h?.states||{}).filter(([id,s])=>id.startsWith('sensor.')&&typeof s.attributes?.family_map_person==='string'&&s.attributes.family_map_person.startsWith('person.')).map(([id,s])=>({id:s.attributes.family_map_person,safety:s.attributes,sensor:id,person:h.states[s.attributes.family_map_person]})).filter(x=>x.person);
 const battery=p=>{const a=p.person.attributes,v=a.battery_level??a.battery;return v!==undefined&&v!==null&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=100?Number(v):null};
 function avatar(p,i){const src=safePic(p.person.attributes.entity_picture);return `<span class="avatar" style="--p:${palette[i%palette.length]}">${src?`<img alt="" src="${e(src)}">`:icon('account')}</span>`}
@@ -36,16 +57,16 @@ const catIcon={traffic:'car',fire:'fire',weather:'weather-lightning',earthquake:
 const tabIcon={people:'account-group',places:'map-marker',safety:'shield-alert',history:'history'};
 const category=a=>{const c=String(a.category||'').toLowerCase();if(['traffic','fire','weather','earthquake'].includes(c))return c;const src=String(a.source||'').toLowerCase();if(src==='usgs')return 'earthquake';if(/^(ndw|traffic|traffic_incidents)$/.test(src))return 'traffic';if(/^(knmi|meteoalarm|mete oalarm|weather)$/.test(src))return 'weather';if(/^(p2000|nsw_rural_fire_service_feed|fire)$/.test(src))return 'fire';return 'incident'};
 class Card extends HTMLElement{
- constructor(){super();this.attachShadow({mode:'open'});this.shadowRoot.innerHTML=`<style>${css}${extraCSS}${collapseCSS}${appCSS}${controlsCSS}${groupButtonCSS}</style><ha-card class="fm-app"><header></header><div class="map-wrap"><div class="map"></div><div class="map-tools"></div><div class="map-top"></div></div><section class="bottom"><button type="button" class="sheet-handle" data-action="toggle-sheet" aria-controls="fm-tab-content" aria-expanded="false"><span class="handle"></span></button><div class="content" id="fm-tab-content" hidden></div><nav class="tabs"></nav><div class="foot"></div></section></ha-card><dialog aria-labelledby="modal-title"></dialog>`;this.mapSlot=this.shadowRoot.querySelector('.map');this.dialog=this.shadowRoot.querySelector('dialog');this.tab='people';this.panelOpen=false;this.personFilter='all';this.alertFilter='all';this.distance=0;this.mapTheme='';this.mapStyle='';this.mapZones=null;this.mapCluster=true;this.expanded=false;this.zone='';this.c={};this.hours=24;this.selected='';this.mapGeneration=0;this._controlTimer=0;this._controlPass=0;this._zoomControls=null;this._markerObserver=null;this._markerRoot=null;this._markerFrame=0;this._onViewport=()=>this.scheduleLayout(true);this._layoutFrame=0;this._needsHeight=false;const handle=this.shadowRoot.querySelector('.sheet-handle');let startY=null;handle.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;startY=ev.clientY});handle.addEventListener('pointercancel',()=>{startY=null});handle.addEventListener('pointerup',ev=>{if(startY===null)return;const delta=ev.clientY-startY;startY=null;if(Math.abs(delta)>25){this._ignoreHandleClick=Date.now()+400;this.panelOpen=delta<0;this.render()}});this.shadowRoot.addEventListener('click',ev=>this.click(ev));this.dialog.addEventListener('close',()=>{if(!this.dialog.open)this.dialog.innerHTML=''});this.dialog.addEventListener('click',ev=>{if(ev.target!==this.dialog)return;const r=this.dialog.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)this.dialog.close()});}
+ constructor(){super();this.attachShadow({mode:'open'});this.shadowRoot.innerHTML=`<style>${css}${extraCSS}${collapseCSS}${appCSS}${controlsCSS}${groupButtonCSS}${engineCSS}</style><link rel="stylesheet" href="/family_map_pro/static/vendor/leaflet-1.9.4.css"><ha-card class="fm-app"><header></header><div class="map-wrap"><div class="map"></div><div class="map-tools"></div><div class="map-top"></div><div class="fm-map-status" hidden></div></div><section class="bottom"><button type="button" class="sheet-handle" data-action="toggle-sheet" aria-controls="fm-tab-content" aria-expanded="false"><span class="handle"></span></button><div class="content" id="fm-tab-content" hidden></div><nav class="tabs"></nav><div class="foot"></div></section></ha-card><dialog aria-labelledby="modal-title"></dialog>`;this.mapSlot=this.shadowRoot.querySelector('.map');this.dialog=this.shadowRoot.querySelector('dialog');this.tab='people';this.panelOpen=false;this.personFilter='all';this.alertFilter='all';this.distance=0;this.mapTheme='';this.mapStyle='';this.mapZones=null;this.mapCluster=true;this.expanded=false;this.zone='';this.c={};this.hours=24;this.selected='';this.mapGeneration=0;this._engine=null;this._engineLoading=false;this._engineError=false;this._personLayers=new Map();this._zoneLayers=new Map();this._incidentLayers=new Map();this._clusterLayers=new Map();this._historyLayers=new Map();this._historyCache=new Map();this._historyToken=0;this._hassFrame=0;this._lastRelevant=null;this._fitNext=true;this._lastSize='';this._renderedPoints=[];this._mapStatus='';this._tilesFailed=false;this._historyStatus='';this._historyKey='';this._historyRequestKey='';this._showRadius=false;this._onViewport=()=>this.scheduleLayout(true);this._layoutFrame=0;this._needsHeight=false;const handle=this.shadowRoot.querySelector('.sheet-handle');let startY=null;handle.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;startY=ev.clientY});handle.addEventListener('pointercancel',()=>{startY=null});handle.addEventListener('pointerup',ev=>{if(startY===null)return;const delta=ev.clientY-startY;startY=null;if(Math.abs(delta)>25){this._ignoreHandleClick=Date.now()+400;this.panelOpen=delta<0;this.render()}});this.shadowRoot.addEventListener('click',ev=>this.click(ev));this.dialog.addEventListener('close',()=>{if(!this.dialog.open)this.dialog.innerHTML=''});this.dialog.addEventListener('click',ev=>{if(ev.target!==this.dialog)return;const r=this.dialog.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)this.dialog.close()});}
  static getConfigElement(){return document.createElement(EDITOR)}
  static getStubConfig(){return {name:'',show_zones:true,theme:'auto',style:'muted'}}
  setConfig(c){this.c={show_zones:true,theme:'auto',style:'muted',...c};this.scheduleLayout(true);this.render()}
- set hass(h){this.h=h;if(this.map)this.map.hass=h;this.render();this.scheduleMarkers()}
+ set hass(h){const old=this.h;this.h=h;if(!this.isConnected||this._hassFrame)return;const relevant=this.relevantStates(h);if(old&&this._lastRelevant&&relevant.length===this._lastRelevant.length&&relevant.every((x,i)=>x===this._lastRelevant[i])&&lang(old)===lang(h))return;this._hassFrame=requestAnimationFrame(()=>{this._hassFrame=0;if(!this.isConnected)return;this._lastRelevant=this.relevantStates(this.h);this.render()})}
  get hass(){return this.h}
  getCardSize(){return Math.max(5,Math.round((this._height||600)/56))}
  getGridOptions(){return {columns:12,rows:'auto',min_columns:6,min_rows:5}}
  connectedCallback(){window.addEventListener('resize',this._onViewport);window.visualViewport?.addEventListener('resize',this._onViewport);if(typeof ResizeObserver==='function'){this._observer=new ResizeObserver(()=>this.scheduleLayout(false));this._observer.observe(this.mapSlot)}this.scheduleLayout(true);this.render()}
- disconnectedCallback(){this.clearMapControlWatch();this.dialog.close();this.mapGeneration++;this.mapKey=null;window.removeEventListener('resize',this._onViewport);window.visualViewport?.removeEventListener('resize',this._onViewport);this._observer?.disconnect();this._observer=null;if(this._layoutFrame)cancelAnimationFrame(this._layoutFrame);this._layoutFrame=0;this._needsHeight=false}
+ disconnectedCallback(){this.disposeEngine();this.dialog.close();if(this._hassFrame)cancelAnimationFrame(this._hassFrame);this._hassFrame=0;this._lastRelevant=null;window.removeEventListener('resize',this._onViewport);window.visualViewport?.removeEventListener('resize',this._onViewport);this._observer?.disconnect();this._observer=null;if(this._layoutFrame)cancelAnimationFrame(this._layoutFrame);this._layoutFrame=0;this._needsHeight=false}
  scheduleLayout(measureHeight=false){this._needsHeight=this._needsHeight||measureHeight;if(!this.isConnected||this._layoutFrame)return;this._layoutFrame=requestAnimationFrame(()=>{this._layoutFrame=0;if(!this.isConnected)return;if(this._needsHeight){this._needsHeight=false;this.measureHeight()}if(this.h){const list=this.list;this.syncMap(this.tab==='people'||this.tab==='safety'?this.filtered(list):list,dict[lang(this.h)])}})}
  measureHeight(){const vv=window.visualViewport,vh=vv?.height||window.innerHeight;if(!vh)return;const top=this.getBoundingClientRect().top-(vv?.offsetTop||0);const mobile=window.matchMedia('(max-width:850px)').matches;const h=appHeight(vh,top,mobile,this.expanded,this.c.bottom_clearance);if(this._height!==h){this._height=h;this.style.setProperty('--fm-height',h+'px')}}
  mapRatio(){const w=this.mapSlot.clientWidth,h=this.mapSlot.clientHeight;return w>0&&h>0?Math.max(5,Math.round(h/w*1000)/10)+'%':'100%'}
@@ -55,85 +76,190 @@ class Card extends HTMLElement{
  reports(p){return (p.safety.alerts||[]).map((a,j)=>({a,j})).filter(({a})=>(this.alertFilter==='all'||category(a)===this.alertFilter)&&(!this.distance||Number(a.distance_km)<=this.distance))}
  chip(action,title,ico,active){return `<button class="chip ${active?'active':''}" data-action="${e(action)}" aria-pressed="${active}">${ico?icon(ico):''}${e(title)}</button>`}
  showOptions(){
- const t=dict[lang(this.h)],theme=this.mapTheme||this.c.theme||'auto',style=this.mapStyle||this.c.style||'muted';
- this.modal(t.mapOptions,`<div class="section-title">${e(t.theme)}</div><div class="history-controls">${['auto','light','dark'].map(v=>this.chip('theme:'+v,t[v],null,theme===v)).join('')}</div><div class="section-title">${e(t.style)}</div><div class="history-controls">${['default','muted','natural','gray','colorful'].map(v=>this.chip('style:'+v,v,null,style===v)).join('')}</div><div class="option-row"><span>${e(t.zones)}</span>${this.chip('zones',t.zones,'map-marker',(this.mapZones??this.c.show_zones)!==false)}</div><div class="option-row"><span>${e(t.cluster)}</span>${this.chip('cluster',t.cluster,'account-group',this.mapCluster)}</div><button class="action" data-action="close">${e(t.close)}</button>`);
-}
+ const t=dict[lang(this.h)],theme=this.mapTheme||this.c.theme||'auto';
+ this.modal(t.generalSettings,`<div class="section-title">${e(t.appearance)}</div><div class="history-controls">${['auto','light','dark'].map(v=>this.chip('theme:'+v,t[v],null,theme===v)).join('')}</div><div class="section-title">${e(t.layout)}</div><div class="option-row"><span>${e(t.displayMode)}</span>${this.chip('settings-expand',this.expanded?t.expandedView:t.defaultView,'fit-to-screen-outline',this.expanded)}</div><button class="action secondary" data-action="reset-display">${e(t.resetDisplay)}</button><div class="status-note">${e(t.mapPrivacy)}</div><button class="action" data-action="close">${e(t.close)}</button>`,'tune');
+ }
+ showLayers(){
+ const t=dict[lang(this.h)],style=this.mapStyle||this.c.style||'muted';
+ this.modal(t.mapLayers,`<div class="section-title">${e(t.style)}</div><div class="history-controls">${['default','muted','natural','gray','colorful'].map(v=>this.chip('style:'+v,v,null,style===v)).join('')}</div><div class="caption">${e(t.mapStyleNote)}</div><div class="option-row"><span>${e(t.zones)}</span>${this.chip('zones',t.zones,'map-marker',(this.mapZones??this.c.show_zones)!==false)}</div><div class="option-row"><span>${e(t.mapProvider)}</span><strong>OpenStreetMap</strong></div><button class="action" data-action="close">${e(t.close)}</button>`,'layers');
+ }
+ showFamily(){
+ const t=dict[lang(this.h)],list=this.list;
+ this.modal(t.choosePerson,`<button class="person" data-action="family-all"><span class="logo">${icon('account-group')}</span><span class="copy"><strong>${e(t.allPeople)}</strong></span></button>${list.map((p,i)=>`<button class="person" data-action="focus:${e(p.id)}">${avatar(p,i)}<span class="copy"><strong>${e(p.person.attributes.friendly_name||p.id)}</strong><span class="sub">${e(this.place(p,t))}</span></span>${icon('chevron-right')}</button>`).join('')}<button class="action secondary" data-action="close">${e(t.close)}</button>`,'account-group');
+ }
  status(p,t){const s=p.safety.status;return s==='nearby_reports'?`${p.safety.count??0} ${t.reports}`:s==='no_reports'?t.none:s==='location_unavailable'?t.unknown:t.coverage}
  statusClass(p){return p.safety.status==='nearby_reports'?'danger':p.safety.status==='no_reports'?'neutral':'warning'}
  place(p,t){return p.person.state==='home'?t.home:p.person.state==='not_home'?t.away:p.person.state}
- clearMapControlWatch(){this.stopMarkerWatch();if(this._controlTimer)clearTimeout(this._controlTimer);this._controlTimer=0;this._controlPass++;this._zoomControls=null}
- styleRoot(root,key,cssText){if(!root)return;let style=root.querySelector(`style[data-fm-control="${key}"]`);if(!style){style=document.createElement('style');style.dataset.fmControl=key;style.textContent=cssText;root.appendChild(style)}else if(style.textContent!==cssText)style.textContent=cssText}
- mapElement(){return this.map?.shadowRoot?.querySelector('ha-map')||null}
- findZoomControls(root){if(!root)return null;for(const [a,b] of [['.leaflet-control-zoom-in','.leaflet-control-zoom-out'],['.maplibregl-ctrl-zoom-in','.maplibregl-ctrl-zoom-out'],['.mapboxgl-ctrl-zoom-in','.mapboxgl-ctrl-zoom-out']]){const plus=root.querySelector(a),minus=root.querySelector(b);if(plus&&minus&&typeof plus.click==='function'&&typeof minus.click==='function')return {plus,minus}}return null}
- stopMarkerWatch(){this._markerObserver?.disconnect();this._markerObserver=null;this._markerRoot=null;if(this._markerFrame)cancelAnimationFrame(this._markerFrame);this._markerFrame=0}
- scheduleMarkers(){if(!this.isConnected||this._markerFrame)return;this._markerFrame=requestAnimationFrame(()=>{this._markerFrame=0;this.decorateMarkers()})}
- watchMarkers(root){if(!root)return;if(root!==this._markerRoot){this.stopMarkerWatch();this._markerRoot=root;if(typeof MutationObserver==='function'){this._markerObserver=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'||[...r.addedNodes].some(n=>n.nodeType===1&&n.tagName!=='STYLE')))this.scheduleMarkers()});this._markerObserver.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['entity-id']})}}this.styleRoot(root,'clusters',clusterCSS);this.scheduleMarkers()}
- decorateMarkers(){
- const root=this._markerRoot;if(!root||!this.h)return;
- const people=new Map(this.list.map((p,i)=>[p.id,{p,color:palette[i%palette.length]}]));
- for(const marker of root.querySelectorAll('ha-entity-marker')){
-  const id=marker.entityId||marker.getAttribute('entity-id'),item=people.get(id);
-  if(!item){if(marker.hasAttribute('data-fm-person')){marker.removeAttribute('data-fm-person');marker.removeAttribute('data-fm-name');marker.style.removeProperty('--fm-person-color')}continue}
-  const {p,color}=item,name=String(p.person.attributes.friendly_name||p.id);
-  if(!marker.hasAttribute('data-fm-person'))marker.setAttribute('data-fm-person','');
-  if(marker.getAttribute('data-fm-name')!==name)marker.setAttribute('data-fm-name',name);
-  if(marker.style.getPropertyValue('--fm-person-color')!==color)marker.style.setProperty('--fm-person-color',color);
-  // Preserve native HA picture URLs and native marker gestures. Only use
-  // a local tracker picture as a fallback if the person lacks its own.
-  if(!marker.entityPicture&&!p.person.attributes.entity_picture){
-   const tracker=this.h.states[p.person.attributes.source];
-   const picture=safePic(tracker?.attributes?.entity_picture);
-   if(picture&&'entityPicture' in marker){const resolved=typeof this.h.hassUrl==='function'?this.h.hassUrl(picture):picture;marker.entityPicture=resolved}
-  }
-  if(marker.shadowRoot)this.styleRoot(marker.shadowRoot,'person',markerCSS);
-  else Promise.resolve(marker.updateComplete).then(()=>{if(marker.isConnected&&marker.shadowRoot&&marker.hasAttribute('data-fm-person'))this.styleRoot(marker.shadowRoot,'person',markerCSS)}).catch(()=>{});
- }
+ relevantStates(h){
+ const states=h?.states||{},list=members(h),ids=new Set();
+ for(const p of list){ids.add(p.id);ids.add(p.sensor);if(p.person.attributes.source)ids.add(p.person.attributes.source)}
+ for(const id of Object.keys(states))if(id.startsWith('zone.'))ids.add(id);
+ return [...ids].sort().map(id=>states[id])
 }
- toggleGrouping(){this.mapCluster=!this.mapCluster;this.mapKey=null;this.render()}
- watchMapControls(){
- if(this._controlTimer)clearTimeout(this._controlTimer);
- const map=this.map,pass=++this._controlPass;if(!map)return;let attempt=0;
- const scan=()=>{
-  this._controlTimer=0;if(!this.isConnected||this.map!==map||pass!==this._controlPass)return;
-  const root=map.shadowRoot,host=this.mapElement(),inner=host?.shadowRoot;this.watchMarkers(inner||root);
-  const zoom=this.findZoomControls(inner)||this.findZoomControls(root),oldReady=!!this._zoomControls;
-  this._zoomControls=zoom;
-  const native=root?.querySelector('#buttons')?.querySelectorAll('ha-icon-button')||[];
-  const reset=!!(native.length>=1&&native.length<=2&&typeof host?.fitMap==='function');
-  this.styleRoot(root,'card',reset?'#buttons{display:none!important}':'');
-  const hide='.leaflet-control-zoom-in,.leaflet-control-zoom-out,.maplibregl-ctrl-zoom-in,.maplibregl-ctrl-zoom-out,.mapboxgl-ctrl-zoom-in,.mapboxgl-ctrl-zoom-out{display:none!important}.leaflet-control-zoom{border:0!important;box-shadow:none!important;background:transparent!important}.maplibregl-ctrl-group:has(>button.maplibregl-ctrl-zoom-in):has(>button.maplibregl-ctrl-zoom-out):not(:has(>button:not(.maplibregl-ctrl-zoom-in,.maplibregl-ctrl-zoom-out))){box-shadow:none!important;background:transparent!important}';
-  this.styleRoot(inner,'zoom',zoom&&inner?.contains(zoom.plus)?hide:'');
-  this.styleRoot(root,'zoom',zoom&&root?.contains(zoom.plus)?hide:'');
-  if(oldReady!==!!zoom)this.renderMapTools(dict[lang(this.h)]);
-  if(++attempt<12&&(!zoom||!reset||attempt<3))this._controlTimer=setTimeout(scan,attempt<4?120:450);
- };
- Promise.resolve(map.updateComplete).then(scan,scan);
+ disposeEngine(){
+ this.mapGeneration++;this._historyToken++;this._engineLoading=false;this._engineError=false;this._historyKey='';this._historyRequestKey='';this._historyStatus='';this._tilesFailed=false;this._fitNext=true;this._lastSize='';this._lastSelection='';this._renderedPoints=[];this._mapStatus='';
+ if(this._engine){this._engine.off();this._engine.remove();this._engine=null}
+ for(const layers of [this._personLayers,this._zoneLayers,this._incidentLayers,this._clusterLayers,this._historyLayers])layers.clear();
+ this.mapSlot.replaceChildren();
 }
  renderMapTools(t){
  const tool=(a,i,title)=>`<button data-action="${a}" title="${e(title)}" aria-label="${e(title)}">${icon(i)}</button>`;
- this.setHTML('.map-tools',tool('expand','fit-to-screen-outline',this.expanded?t.collapse:t.expand)+tool('map-options','layers',t.mapOptions)+tool('all','crosshairs-gps',t.fit)+`<button data-action="toggle-grouping" class="${this.mapCluster?'group-active':''}" aria-pressed="${this.mapCluster}" title="${e(this.mapCluster?t.ungroup:t.cluster)}" aria-label="${e(this.mapCluster?t.ungroup:t.cluster)}">${icon(this.mapCluster?'group-markers':'separate-markers')}</button>`+(this._zoomControls?`<span class="zoom-separator" aria-hidden="true"></span>`+tool('zoom-in','plus',t.zoomIn)+tool('zoom-out','minus',t.zoomOut):''));
+ this.setHTML('.map-tools',tool('expand','fit-to-screen-outline',this.expanded?t.collapse:t.expand)+tool('map-layers','layers',t.mapLayers)+tool('all','crosshairs-gps',t.fit)+`<button data-action="toggle-grouping" class="${this.mapCluster?'group-active':''}" aria-pressed="${this.mapCluster}" title="${e(this.mapCluster?t.ungroup:t.cluster)}" aria-label="${e(this.mapCluster?t.ungroup:t.cluster)}">${icon(this.mapCluster?'group-markers':'separate-markers')}</button><span class="zoom-separator" aria-hidden="true"></span>`+tool('zoom-in','plus',t.zoomIn)+tool('zoom-out','minus',t.zoomOut))
 }
- zoomNative(direction){
- const host=this.mapElement(),zoom=this.findZoomControls(host?.shadowRoot)||this.findZoomControls(this.map?.shadowRoot);
- const button=direction==='in'?zoom?.plus:zoom?.minus;
- if(button&&button.isConnected&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&!button.classList.contains('leaflet-disabled'))button.click();
- else if(!button){this._zoomControls=null;this.renderMapTools(dict[lang(this.h)]);this.watchMapControls()}
+ toggleGrouping(){this.mapCluster=!this.mapCluster;this._clusterKey='';this.render()}
+ zoomNative(direction){if(this._engine)direction==='in'?this._engine.zoomIn():this._engine.zoomOut()}
+ resetNativeFocus(){this._fitNext=true;this.scheduleLayout(false)}
+ retryMap(){this.disposeEngine();this.scheduleLayout(false)}
+ updateMapStatus(){
+ const t=dict[lang(this.h)],text=this._tilesFailed?t.tilesUnavailable:this._historyStatus||'';
+ const el=this.shadowRoot.querySelector('.fm-map-status');if(!el)return;
+ if(el.textContent!==text)el.textContent=text;el.hidden=!text
 }
- resetNativeFocus(){
- const map=this.map;if(!map)return;
- Promise.resolve(map.updateComplete).then(()=>{if(this.map!==map||!this.isConnected)return;const host=this.mapElement();if(typeof host?.fitMap==='function')host.fitMap({unpause_autofit:true})}).catch(()=>{});
+ async initEngine(t){
+ if(this._engineLoading||this._engine||this._engineError||!this.isConnected)return;
+ const generation=++this.mapGeneration;this._engineLoading=true;
+ this.mapSlot.innerHTML=`<div class="map-error">${e(t.loadingMap)}</div>`;
+ try{
+  const L=await loadLeaflet();
+  if(generation!==this.mapGeneration||!this.isConnected)return;
+  this.mapSlot.replaceChildren();this.L=L;
+  this._engine=L.map(this.mapSlot,{zoomControl:false,attributionControl:true,preferCanvas:true,worldCopyJump:true,minZoom:2,maxZoom:19,zoomAnimation:true,markerZoomAnimation:true});
+  this._engine.setView([20,0],2);
+  this._engine.attributionControl.setPrefix('Leaflet');
+  this._tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',keepBuffer:1,updateWhenIdle:true,updateWhenZooming:false});
+  this._tiles.on('tileerror',()=>{this._tilesFailed=true;this.updateMapStatus()});
+  this._tiles.on('load',()=>{if(this._tilesFailed){this._tilesFailed=false;this.updateMapStatus()}});
+  this._tiles.addTo(this._engine);
+  this._engine.on('zoomend',()=>{this._clusterKey='';this.syncPeople(this._renderedPoints)});
+  this._fitNext=true;this._lastSize='';this._clusterKey='';this._lastSelection='';
+ }catch(err){
+  if(generation!==this.mapGeneration)return;
+  if(this._engine){this._engine.off();this._engine.remove();this._engine=null}
+  this._engineError=true;console.warn('[Family Map Pro] Leaflet initialization failed',err?.name||'Error');
+  this.mapSlot.innerHTML=`<div class="map-error"><strong>${e(t.map)}</strong><button class="action" data-action="retry-map">${e(t.retryMap)}</button></div>`
+ }finally{
+  if(generation===this.mapGeneration){this._engineLoading=false;if(this._engine)this.scheduleLayout(false)}
+ }
 }
- async syncMap(list,t){
+ photoPin(point){
+ const p=point.p,src=safePic(p.person.attributes.entity_picture)||safePic(this.h.states[p.person.attributes.source]?.attributes?.entity_picture);
+ const name=String(p.person.attributes.friendly_name||p.id);
+ const html=`<div style="--pin:${point.color}"><div class="fm-pin-photo">${src?`<img alt="" src="${e(src)}">`:icon('account')}</div><div class="fm-pin-tip"></div><div class="fm-pin-name">${e(name)}</div></div>`;
+ return {html,name,signature:JSON.stringify([src,name,point.color])}
+}
+ syncPeople(points){
+ if(!this._engine||!this.L)return;
+ this._renderedPoints=points;
+ const engine=this._engine,L=this.L,zoom=engine.getZoom(),groups=this.mapCluster?groupNearby(points,p=>engine.project(p,zoom)):points.map(p=>({items:[p]}));
+ const wanted=new Set(),clusters=new Set();
+ for(const group of groups){
+  if(group.items.length>1){
+   const id=group.items.map(p=>p.id).sort().join('|');clusters.add(id);
+   const pos=[group.items.reduce((n,p)=>n+p.pos[0],0)/group.items.length,group.items.reduce((n,p)=>n+p.pos[1],0)/group.items.length];
+   let item=this._clusterLayers.get(id);
+   if(!item){
+    const marker=L.marker(pos,{icon:L.divIcon({className:'fm-cluster-pin',html:`<div class="fm-cluster-disc">${group.items.length}</div>`,iconSize:[44,44],iconAnchor:[22,22]}),title:`${group.items.length} members`});
+    marker.on('click',()=>{const live=this._clusterLayers.get(id)?.points||[];if(live.length>1){const first=live[0].pos;if(live.every(p=>samePos(p.pos,first))||engine.getZoom()>=18){this.mapCluster=false;this.render();return}engine.fitBounds(live.map(p=>p.pos),{padding:[35,55],maxZoom:18})}});
+    item={marker,pos,points:group.items};this._clusterLayers.set(id,item);marker.addTo(engine)
+   }else{item.points=group.items;if(!samePos(item.pos,pos)){item.marker.setLatLng(pos);item.pos=pos}}
+   continue
+  }
+  const point=group.items[0];wanted.add(point.id);
+  const pin=this.photoPin(point);let item=this._personLayers.get(point.id);
+  if(!item){
+   const marker=L.marker(point.pos,{icon:L.divIcon({className:'fm-person-pin',html:pin.html,iconSize:[46,57],iconAnchor:[23,57]}),title:pin.name,zIndexOffset:100});
+   marker.on('click',()=>{const p=this.list.find(x=>x.id===point.id);if(p)this.showPerson(p)});
+   item={marker,pos:point.pos,signature:pin.signature};this._personLayers.set(point.id,item);marker.addTo(engine)
+  }else{
+   if(!samePos(item.pos,point.pos)){item.marker.setLatLng(point.pos);item.pos=point.pos}
+   if(item.signature!==pin.signature){item.marker.setIcon(L.divIcon({className:'fm-person-pin',html:pin.html,iconSize:[46,57],iconAnchor:[23,57]}));item.signature=pin.signature}
+  }
+ }
+ for(const [id,item] of this._personLayers)if(!wanted.has(id)){item.marker.remove();this._personLayers.delete(id)}
+ for(const [id,item] of this._clusterLayers)if(!clusters.has(id)){item.marker.remove();this._clusterLayers.delete(id)}
+}
+ syncZones(){
+ const L=this.L,map=this._engine,wanted=new Set();
+ for(const state of Object.values(this.h.states)){
+  if(!state.entity_id?.startsWith('zone.'))continue;
+  if((this.mapZones??this.c.show_zones)===false&&this.zone!==state.entity_id)continue;
+  const pos=gps(state.attributes);if(!pos)continue;
+  const radius=Math.min(100000,Math.max(1,Number(state.attributes.radius)||100)),id=state.entity_id;wanted.add(id);
+  const selected=id===this.zone,color=selected?'#7856db':'#667b9a';
+  let item=this._zoneLayers.get(id);
+  if(!item){const layer=L.circle(pos,{radius,color,weight:1.5,fillOpacity:.08,dashArray:'5 4',interactive:false}).addTo(map);item={layer,pos,radius,color};this._zoneLayers.set(id,item)}
+  else{if(!samePos(item.pos,pos)){item.layer.setLatLng(pos);item.pos=pos}if(item.radius!==radius){item.layer.setRadius(radius);item.radius=radius}if(item.color!==color){item.layer.setStyle({color});item.color=color}}
+ }
+ for(const [id,item] of this._zoneLayers)if(!wanted.has(id)){item.layer.remove();this._zoneLayers.delete(id)}
+}
+ syncIncidents(visible){
+ const L=this.L,map=this._engine,wanted=new Set(),colors={traffic:'#c78313',fire:'#d24459',weather:'#b68a0b',earthquake:'#7856db',incident:'#d24459'};
+ if(this.tab==='safety')for(const p of visible){
+  for(const {a,j} of this.reports(p)){
+   const state=a.entity_id?this.h.states[a.entity_id]:null,pos=gps(a)||gps(state?.attributes);if(!pos)continue;
+   const id=String(a.id||a.entity_id||`${a.source}:${a.title}:${pos.join(',')}`);if(wanted.has(id))continue;wanted.add(id);
+   const kind=category(a),html=`<div class="fm-incident-disc" style="--incident:${colors[kind]||colors.incident}">${icon(catIcon[kind]||'alert-outline')}</div>`;
+   let item=this._incidentLayers.get(id);
+   if(!item){const marker=L.marker(pos,{icon:L.divIcon({className:'fm-incident-pin',html,iconSize:[34,34],iconAnchor:[17,17]}),title:String(a.title||''),zIndexOffset:200});marker.on('click',()=>{const current=this._incidentLayers.get(id);if(current)this.showAlert(current.p,current.a)});item={marker,pos,p,a};this._incidentLayers.set(id,item);marker.addTo(map)}
+   else{item.p=p;item.a=a;if(!samePos(item.pos,pos)){item.marker.setLatLng(pos);item.pos=pos}}
+  }
+ }
+ for(const [id,item] of this._incidentLayers)if(!wanted.has(id)){item.marker.remove();this._incidentLayers.delete(id)}
+}
+ clearHistory(){this._historyToken++;this._historyKey='';this._historyRequestKey='';this._historyStatus='';for(const line of this._historyLayers.values())line.remove();this._historyLayers.clear();this.updateMapStatus()}
+ async syncHistory(visible,t){
+ if(this.tab!=='history'||!visible.length){if(this._historyKey||this._historyRequestKey||this._historyLayers.size)this.clearHistory();return}
+ const ids=visible.map(p=>p.id),key=JSON.stringify([ids,this.hours]);
+ if(this._historyKey===key||this._historyRequestKey===key)return;
+ this.clearHistory();const token=++this._historyToken;this._historyRequestKey=key;this._historyStatus=t.historyLoading;this.updateMapStatus();
+ try{
+  const cached=this._historyCache.get(key);let result;
+  if(cached&&Date.now()-cached.time<60000)result=cached.result;
+  else{
+   const end=new Date(),start=new Date(end.getTime()-this.hours*3600000);
+   const url=`history/period/${encodeURIComponent(start.toISOString())}?filter_entity_id=${encodeURIComponent(ids.join(','))}&end_time=${encodeURIComponent(end.toISOString())}&significant_changes_only=0`;
+   result=await this.h.callApi('GET',url);
+   if(!Array.isArray(result))throw Error('history response');
+   if(this._historyCache.size>=8)this._historyCache.delete(this._historyCache.keys().next().value);
+   this._historyCache.set(key,{time:Date.now(),result})
+  }
+  if(token!==this._historyToken||!this._engine||!this.isConnected)return;
+  let count=0;const points=[];
+  for(const records of result){
+   if(!Array.isArray(records)||!records.length)continue;
+   const id=records[0]?.entity_id,person=visible.find(p=>p.id===id);if(!person)continue;
+   const coords=[];for(const state of records){const pos=gps(state.attributes);if(pos&&!samePos(coords[coords.length-1],pos))coords.push(pos)}
+   if(coords.length<2)continue;
+   // Limit rendered vertices, while retaining the first and final GPS point.
+   const stride=Math.max(1,Math.ceil(coords.length/1500)),reduced=coords.filter((_,i)=>i%stride===0||i===coords.length-1);
+   const color=palette[this.list.findIndex(p=>p.id===id)%palette.length]||palette[0];
+   const line=this.L.polyline(reduced,{color,weight:4,opacity:.8,interactive:false}).addTo(this._engine);this._historyLayers.set(id,line);count++;points.push(...reduced)
+  }
+  this._historyKey=key;this._historyStatus=count?'':t.historyEmpty;
+  if(points.length)this._engine.fitBounds(points,{padding:[40,55],maxZoom:16,animate:false})
+ }catch(err){if(token===this._historyToken){this._historyKey=key;this._historyStatus=t.historyUnavailable}}
+ finally{if(token===this._historyToken){this._historyRequestKey='';this.updateMapStatus()}}
+}
+ syncMap(list,t){
+ if(!this.isConnected||!this.h||!this.mapSlot.clientWidth||!this.mapSlot.clientHeight)return;
+ if(!this._engine){if(!this._engineError)this.initEngine(t);return}
+ const map=this._engine,w=this.mapSlot.clientWidth,h=this.mapSlot.clientHeight,size=`${w}:${h}`;
+ if(size!==this._lastSize){this._lastSize=size;map.invalidateSize({pan:false,debounceMoveend:true})}
+ const theme=this.mapTheme||this.c.theme||'auto',resolved=theme==='auto'?(this.h.themes?.darkMode?'dark':'light'):theme;
+ this.mapSlot.dataset.dark=String(resolved==='dark');this.mapSlot.style.setProperty('--fm-tile-filter',tileFilter(resolved,this.mapStyle||this.c.style||'muted'));
  const selected=list.find(p=>p.id===this.selected),visible=selected?[selected]:list;
- const zones=(this.mapZones??this.c.show_zones)!==false?Object.keys(this.h.states).filter(id=>id.startsWith('zone.')):[];
- const entries=visible.map(p=>({entity:p.id,color:palette[this.list.indexOf(p)%palette.length]||palette[0],focus:!this.zone}));
- const incidents=this.tab==='safety'?[...new Set(visible.flatMap(p=>this.reports(p).map(({a})=>a.entity_id).filter(id=>typeof id==='string'&&id.startsWith('geo_location.')&&this.h.states[id])))]:[];
- const entities=[...entries,...zones.map(id=>({entity:id,focus:id===this.zone})),...incidents.map(id=>({entity:id,focus:false,label_mode:'icon',color:'#d24459'}))];
- if(this.zone&&!zones.includes(this.zone))entities.push({entity:this.zone,focus:true});
- const config={type:'map',entities,aspect_ratio:this.mapRatio(),theme_mode:this.mapTheme||this.c.theme||'auto',map_style:this.mapStyle||this.c.style||'muted',auto_fit:true,fit_zones:!!this.zone,cluster:this.mapCluster,hours_to_show:this.tab==='history'?this.hours:0};
- const key=JSON.stringify(config);if(this.mapKey===key)return;this.mapKey=key;const g=++this.mapGeneration;
- if(!visible.length&&!this.zone){this.clearMapControlWatch();this.renderMapTools(t);this.mapSlot.innerHTML=`<div class="map-error">${e(t.noMatch)}</div>`;this.map=null;return}
- try{if(!this.map){const helpers=await window.loadCardHelpers();if(g!==this.mapGeneration)return;this.map=helpers.createCardElement(config);this.mapSlot.replaceChildren(this.map)}else this.map.setConfig(config);this.map.hass=this.h;this.watchMapControls()}catch(err){if(g===this.mapGeneration){this.clearMapControlWatch();this.renderMapTools(t);this.mapSlot.innerHTML=`<div class="map-error">${e(t.map)}</div>`;this.map=null;this.mapKey=null}}
+ const points=visible.map(p=>({id:p.id,p,pos:gps(p.person.attributes),color:palette[this.list.findIndex(x=>x.id===p.id)%palette.length]||palette[0]})).filter(p=>p.pos);
+ const focusKey=JSON.stringify([this.zone,this.selected,points.map(p=>p.id)]);
+ if(focusKey!==this._lastSelection){this._lastSelection=focusKey;this._fitNext=true}
+ this.syncZones();this.syncIncidents(visible);
+ if(this._fitNext){
+  const zone=this.zone?gps(this.h.states[this.zone]?.attributes):null;
+  if(zone)map.setView(zone,16,{animate:false});
+  else if(points.length===1)map.setView(points[0].pos,15,{animate:false});
+  else if(points.length>1)map.fitBounds(points.map(p=>p.pos),{padding:[45,65],maxZoom:15,animate:false});
+  this._fitNext=false
+ }
+ this.syncPeople(points);this.syncHistory(visible,t);this.updateMapStatus()
 }
  render(){
  if(!this.h)return;
@@ -141,7 +267,7 @@ class Card extends HTMLElement{
  this.setAttribute('dir',lang(this.h)==='ar'?'rtl':'ltr');
  if(this.selected&&!visible.some(p=>p.id===this.selected))this.selected='';
  const total=list.reduce((n,p)=>n+(p.safety.alerts||[]).length,0);
- this.setHTML('header',`<span class="logo">${icon('account-group')}</span><div class="heading"><button class="heading-button" data-action="map-options"><strong>${e(this.c.name||t.title)}</strong>${icon('chevron-down')}</button><span class="caption">${list.length} ${e(t.members)}</span></div><button class="header-action" data-action="map-options" title="${e(t.settings)}" aria-label="${e(t.settings)}">${icon('tune')}</button>`);
+ this.setHTML('header',`<span class="logo">${icon('account-group')}</span><div class="heading"><button class="heading-button" data-action="family-select"><strong>${e(this.c.name||t.title)}</strong>${icon('chevron-down')}</button><span class="caption">${list.length} ${e(t.members)}</span></div><button class="header-action" data-action="general-settings" title="${e(t.settings)}" aria-label="${e(t.settings)}">${icon('tune')}</button>`);
  this.shadowRoot.querySelector('.map-wrap').classList.toggle('expanded',this.expanded);const handle=this.shadowRoot.querySelector('.sheet-handle');handle.setAttribute('aria-expanded',String(this.panelOpen));handle.setAttribute('aria-label',`${this.panelOpen?'−':'+'} ${t[this.tab]}`);
  this.renderMapTools(t);
  this.setHTML('.map-top',`<span class="map-pill">${icon(this.tab==='safety'?'shield-alert':'map-marker')}${e(this.tab==='safety'?`${total} ${t.reports}`:this.selected?visible.find(p=>p.id===this.selected)?.person.attributes.friendly_name||t.select:t.all)}</span>`);
@@ -152,6 +278,7 @@ class Card extends HTMLElement{
   return `<${tag} class="person ${this.selected===p.id?'is-selected':''}" ${click?`data-action="person:${e(p.id)}"`:''}>${avatar(p,i)}<span class="copy"><strong>${e(p.person.attributes.friendly_name||p.id)}</strong><span class="where">${e(this.place(p,t))}</span>${age!=null?`<span class="sub">${e(t.lastSeen)} · ${e(Math.max(0,Math.round(age)))} min</span>`:''}<span class="status-inline ${cls}">${icon(cls==='danger'?'shield-alert':cls==='warning'?'alert-outline':'shield-check')}${e(this.status(p,t))}</span></span><span class="person-side">${b!==null?`<span class="battery">${icon('battery')}${b}%</span>`:''}${click?icon('chevron-right'):''}</span></${tag}>`
  };
  if(!list.length)html=`<div class="empty">${e(t.setup)}</div>`;
+ else if(!this.panelOpen)html='';
  else if(this.tab==='people'){
   html=`<div class="filterbar">${[['all',t.all,'account-group'],['home',t.atHome,'home'],['away',t.awayFilter,'map-marker'],['alerts',t.alertsOnly,'shield-alert']].map(([k,n,i])=>this.chip('people-filter:'+k,n,i,this.personFilter===k)).join('')}</div>`+ (visible.map(p=>personRow(p,list.indexOf(p))).join('')||`<div class="empty">${e(t.noMatch)}</div>`);
  }else if(this.tab==='places'){
@@ -172,22 +299,26 @@ class Card extends HTMLElement{
  }
  const content=this.shadowRoot.querySelector('.content');content.hidden=!this.panelOpen&&list.length>0;this.shadowRoot.querySelector('.bottom').classList.toggle('is-collapsed',content.hidden);this.setHTML('.content',html);
  const distance=this.shadowRoot.querySelector('[data-distance]');if(distance)distance.onchange=()=>{this.distance=Number(distance.value);this.render()};
- this.setHTML('.foot',e(t.privacy));this.syncMap(this.tab==='people'||this.tab==='safety'?visible:list,t);this.scheduleLayout(false);
+ this.setHTML('.foot',e(t.privacy));this.scheduleLayout(false);
 }
  click(ev){
  const b=ev.target.closest?.('[data-action]');if(!b)return;
  const a=b.dataset.action;
  if(a==='close'){this.dialog.close();return}
- if(a==='map-options'){this.showOptions();return}
+ if(a==='retry-map'){this.retryMap();return}
+ if(a==='general-settings'){this.showOptions();return}
+ if(a==='map-layers'){this.showLayers();return}
+ if(a==='family-select'){this.showFamily();return}
+ if(a==='family-all'){this.dialog.close();this.selected='';this.zone='';this.personFilter='all';this.render();this.resetNativeFocus();return}
+ if(a==='reset-display'){this.mapTheme='';this.mapStyle='';this.mapZones=null;this.mapCluster=true;this.expanded=false;this.scheduleLayout(true);this.render();this.showOptions();return}
+ if(a==='settings-expand'){this.expanded=!this.expanded;if(this.expanded)this.panelOpen=false;this.scheduleLayout(true);this.render();this.showOptions();return}
  if(a==='expand'){this.expanded=!this.expanded;if(this.expanded)this.panelOpen=false;this.scheduleLayout(true);this.render();return}
  if(a==='toggle-sheet'){if(Date.now()<(this._ignoreHandleClick||0))return;this.panelOpen=!this.panelOpen;this.render();return}
  if(a==='toggle-grouping'){this.toggleGrouping();return}
  if(a==='zoom-in'||a==='zoom-out'){this.zoomNative(a==='zoom-in'?'in':'out');return}
  if(a==='all'){this.selected='';this.zone='';this.personFilter='all';this.mapKey=null;this.render();this.resetNativeFocus();return}
- if(a.startsWith('theme:')||a.startsWith('style:')||a==='zones'||a==='cluster'){
-  if(a.startsWith('theme:'))this.mapTheme=a.slice(6);else if(a.startsWith('style:'))this.mapStyle=a.slice(6);else if(a==='zones')this.mapZones=(this.mapZones??this.c.show_zones)===false;else this.mapCluster=!this.mapCluster;
-  this.render();this.showOptions();return
- }
+ if(a.startsWith('theme:')){const v=a.slice(6);if(!['auto','light','dark'].includes(v))return;this.mapTheme=v;this.render();this.showOptions();return}
+ if(a.startsWith('style:')||a==='zones'){if(a.startsWith('style:')){const v=a.slice(6);if(!['default','muted','natural','gray','colorful'].includes(v))return;this.mapStyle=v}else this.mapZones=(this.mapZones??this.c.show_zones)===false;this.render();this.showLayers();return}
  if(a.startsWith('tab:')){const next=a.slice(4);if(!['people','places','safety','history'].includes(next))return;if(next===this.tab){this.panelOpen=!this.panelOpen}else{this.tab=next;this.panelOpen=true;this.selected='';this.zone='';this.personFilter='all'}if(this.panelOpen&&this.expanded){this.expanded=false;this.scheduleLayout(true)}this.render();return}
  if(a.startsWith('people-filter:')){this.personFilter=a.slice(14);this.selected='';this.zone='';this.render();return}
  if(a.startsWith('alert-filter:')){this.alertFilter=a.slice(13);this.render();return}
@@ -198,7 +329,7 @@ class Card extends HTMLElement{
  if(a.startsWith('person:')){this.selected=p.id;this.zone='';this.render();this.showPerson(p)}
  if(a.startsWith('alert:')){const al=p.safety.alerts?.[Number(j)];if(al)this.showAlert(p,al)}
 }
- modal(title,body){this.dialog.innerHTML=`<div class="modal-head"><span class="logo">${icon('map')}</span><h3 id="modal-title">${e(title)}</h3><button data-action="close" aria-label="${e(dict[lang(this.h)].close)}" autofocus>${icon('close')}</button></div><div class="modal-body">${body}</div>`;if(!this.dialog.open)this.dialog.showModal()}
+ modal(title,body,modalIcon='map'){this.dialog.innerHTML=`<div class="modal-head"><span class="logo">${icon(modalIcon)}</span><h3 id="modal-title">${e(title)}</h3><button data-action="close" aria-label="${e(dict[lang(this.h)].close)}" autofocus>${icon('close')}</button></div><div class="modal-body">${body}</div>`;if(!this.dialog.open)this.dialog.showModal()}
  showPerson(p){
  const t=dict[lang(this.h)],i=this.list.indexOf(p),a=p.person.attributes,b=battery(p),age=p.safety.location_age_minutes;
  const stat=(k,v,ico)=>`<div class="stat">${icon(ico)}<div class="caption">${e(k)}</div><strong>${e(v)}</strong></div>`;
