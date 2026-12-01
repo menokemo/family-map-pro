@@ -1,0 +1,33 @@
+# Family Map Pro
+
+A Life360-inspired Home Assistant integration with a bundled dashboard card. Independent project, not affiliated with Life360. **v0.1.0 development preview — not an emergency service.**
+
+## Install
+
+1. In HACS / Marketplace add `https://github.com/menokemo/family-map-pro` as a custom repository, category **Integration**. Install and restart Home Assistant.
+2. Settings → Devices & Services → Add integration → Family Map Pro. Choose only people who consent to location sharing and monitoring; choose optional feeds and notification destination.
+3. Refresh the browser / app and open Edit dashboard → Add card → Family Map Pro. The integration attempts to register the bundled card automatically. No card YAML is intended. If automatic registration fails, add `/family_map_pro/static/family-map-pro.js?v=0.1.0` as a JavaScript module under dashboard Resources for testing.
+4. Use the integration's options to change monitored people and sources. Removing a member from a card only changes display; remove them in integration options to stop monitoring. Delete leftover disabled/orphaned entities if necessary.
+
+## Implemented in this preview
+
+- One config entry, explicit member selection, optional mobile_app notification service, configurable search radii and location age limit. One count sensor per selected person with public incident details.
+- USGS global earthquake feed (M2.5+, last 24 hours), fetched server-side every five minutes. Existing `geo_location` sources may be opted in separately. The integration calculates distance to the report coordinates, not danger or exposure. A feed's lack of entities does not establish safety. Unavailable/stale locations and missing feeds do not report a zero count. Cached USGS reports expire after 15 minutes; failed feed status is visible.
+- Local distance matching and in-memory deduplication (resets on reload; initial reports do not trigger pushes). New matches emit `family_map_pro_nearby_report` and can optionally notify a selected Companion App device. Push delivery is not guaranteed. This is not a critical alert channel. Person IDs and nearby incident details are included in optional notification messages and HA events.
+- Native HA map embedded in a custom purple card, member profiles, Places, Safety, History tabs, detail dialogs, visual editor, map theme/style, historical paths using Recorder, and English/Dutch/Arabic card strings. Existing geolocation feed markers appear in Safety mode; standalone USGS reports currently appear in the safety list, not as map pins. Battery only if the person entity provides a battery attribute. No separate mobile sensor matching yet.
+
+## Privacy and limitations
+
+The integration does not collect GPS itself; location comes from selected existing person entities. Use only with informed consent, and restrict Home Assistant access. State update age is not proof of a fresh GPS fix. Native map tiles may disclose the viewed region to map providers; optional notifications use the configured notification transport. Public USGS feed requests do not contain member coordinates. Recorder may retain location history and incident sensor attributes. Dashboard visibility is not an access-control boundary. Do not treat proximity, a missing report, or a stale position as evidence of safety. Follow official emergency instructions.
+
+Direct NDW, KNMI/MeteoAlarm, NL-Alert, P2000, GDACS feeds, weather polygons, trip summaries, charging/speed mapping, custom incident markers and persistent notification deduplication are future work. Existing geo_location sources require their own configuration. No real Home Assistant instance or mobile notification delivery has been tested. The automatic card registration mechanism and native map options require verification against the installed HA version. Minimum declared HA version is provisional (2025.6).
+
+## Development
+
+```sh
+python -m unittest discover -s tests -v
+python -m compileall -q custom_components
+node --check custom_components/family_map_pro/frontend/family-map-pro.js
+```
+
+The repository is prepared for HACS validation, not yet accepted into its catalog. Select and add a license before general distribution. Official data: [USGS GeoJSON feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php). Map: [Home Assistant Map card](https://www.home-assistant.io/dashboards/map/).
