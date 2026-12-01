@@ -7,7 +7,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN, USGS
-from .logic import coordinates, parse_usgs, parse_gdacs, nearby, parse_ndw, parse_knmi
+from .logic import coordinates, parse_usgs, parse_gdacs, nearby, parse_ndw, parse_knmi, normalize_geo_report
 
 _LOGGER=logging.getLogger(__name__)
 
@@ -112,15 +112,19 @@ class FamilyCoordinator(DataUpdateCoordinator):
         if usable_ndw: incidents.extend(self.ndw_feed)
         if usable_knmi: incidents.extend(self.knmi_feed)
         present_sources=set()
+        source_counts={name:{'received':0,'located':0} for name in sources}
+        seen_reports=set()
         for state in self.hass.states.async_all('geo_location'):
-            a=state.attributes; source=a.get('source')
-            if source not in sources or state.state in ('unavailable','unknown'): continue
-            pos=coordinates(a.get('latitude'),a.get('longitude'))
-            if pos is None: continue
+            source=state.attributes.get('source')
+            if source not in sources: continue
+            source_counts[source]['received']+=1
+            report=normalize_geo_report(state.entity_id,state.state,state.attributes)
+            if report is None: continue
             present_sources.add(source)
-            discipline=str(a.get('discipline') or a.get('service') or '').lower()
-            category='fire' if discipline in ('fire','brandweer') else 'traffic' if discipline in ('traffic','verkeer') else 'incident'
-            incidents.append({'id':state.entity_id,'title':a.get('friendly_name',state.entity_id),'source':source,'category':category,'latitude':pos[0],'longitude':pos[1],'entity_id':state.entity_id})
+            if report['id'] in seen_reports: continue
+            seen_reports.add(report['id'])
+            source_counts[source]['located']+=1
+            incidents.append(report)
         coverage='partial' if (self.settings.get('ndw',False) and not usable_ndw) or (self.settings.get('knmi',False) and not usable_knmi) or (self.settings.get('usgs') and not self.feed_ok) or (self.settings.get('gdacs',True) and not self.gdacs_ok) else 'limited' if sources or self.settings.get('usgs') or self.settings.get('gdacs',True) or self.settings.get('ndw',False) or self.settings.get('knmi',False) else 'disabled'
         result={}
         for person in self.people:
@@ -133,8 +137,12 @@ class FamilyCoordinator(DataUpdateCoordinator):
             # State timestamps are not proof of a new GPS fix.
             stale=not state or (tracker is not None and tracker.attributes.get("source_type") not in (None,"gps")) or state.state in ('unknown','unavailable') or pos is None or age is None or age>self.settings['stale_minutes']
             found=nearby(pos,incidents,self.settings['radius_km'],self.settings['quake_radius_km'],self.settings.get('disaster_radius_km',100),now) if pos is not None else []
+            display_radius=max(self.settings['radius_km'],self.settings.get('display_radius_km',50))
+            map_found=nearby(pos,incidents,display_radius,self.settings['quake_radius_km'],self.settings.get('disaster_radius_km',100),now) if pos is not None else []
+            alert_ids={a['id'] for a in found}
+            map_reports=[{**a,'within_alert_radius':a['id'] in alert_ids} for a in map_found[:100]]
             status='location_unavailable' if stale else 'coverage_unavailable' if coverage=='disabled' or (not (usable_feed and self.settings.get('usgs')) and not usable_gdacs and not usable_ndw and not usable_knmi and not present_sources) else 'nearby_reports' if found else 'no_reports'
-            result[person]={'status':status,'coverage':coverage,'alerts':found[:30],'count':len(found) if status in ('nearby_reports','no_reports') else None,'location_updated':updated.isoformat() if updated else None,'location_age_minutes':round(age,1) if age is not None else None,'usgs_last_success':self.feed_at.isoformat() if self.feed_at else None,'usgs_status':'disabled' if not self.settings.get('usgs') else 'ok' if self.feed_ok else 'unavailable','gdacs_status':'disabled' if not self.settings.get('gdacs',True) else 'ok' if self.gdacs_ok else 'unavailable','gdacs_last_success':self.gdacs_at.isoformat() if self.gdacs_at else None,'ndw_status':'disabled' if not self.settings.get('ndw',False) else 'ok' if usable_ndw else 'unavailable','knmi_status':'disabled' if not self.settings.get('knmi',False) else 'needs_key' if not self.settings.get('knmi_api_key') else 'ok' if usable_knmi else 'unavailable','configured_sources':sorted(sources),'sources_with_entities':sorted(present_sources)}
+            result[person]={'status':status,'coverage':coverage,'alerts':found[:30],'map_reports':map_reports,'map_report_count':len(map_found),'display_radius_km':display_radius,'source_counts':source_counts,'available_report_count':len(incidents),'count':len(found) if status in ('nearby_reports','no_reports') else None,'location_updated':updated.isoformat() if updated else None,'location_age_minutes':round(age,1) if age is not None else None,'usgs_last_success':self.feed_at.isoformat() if self.feed_at else None,'usgs_status':'disabled' if not self.settings.get('usgs') else 'ok' if self.feed_ok else 'unavailable','gdacs_status':'disabled' if not self.settings.get('gdacs',True) else 'ok' if self.gdacs_ok else 'unavailable','gdacs_last_success':self.gdacs_at.isoformat() if self.gdacs_at else None,'ndw_status':'disabled' if not self.settings.get('ndw',False) else 'ok' if usable_ndw else 'unavailable','knmi_status':'disabled' if not self.settings.get('knmi',False) else 'needs_key' if not self.settings.get('knmi_api_key') else 'ok' if usable_knmi else 'unavailable','configured_sources':sorted(sources),'sources_with_entities':sorted(present_sources)}
         return result
     def start(self):
         # Listen only to explicitly selected people and configured geolocation sources.

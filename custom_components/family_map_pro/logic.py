@@ -212,3 +212,23 @@ def parse_knmi(payload, now):
                            'source':'KNMI','category':'weather','severity':p['color'],'geometry':geometry,'onset':start.isoformat(),
                            'expires':end.isoformat(),'reported_at':p.get('version_dt'),'url':'https://www.knmi.nl/nederland-nu/weer/waarschuwingen'})
     return result
+
+def normalize_geo_report(entity_id, state, attrs):
+    """Use report coordinates, not upstream distance from the HA home zone."""
+    source=attrs.get('source')
+    if not isinstance(source,str) or not source or state=='unavailable':
+        return None
+    if state=='unknown' and source.lower()!='112hier':
+        return None
+    pos=coordinates(attrs.get('latitude'),attrs.get('longitude'))
+    if pos is None:
+        return None
+    kind=str(attrs.get('dienst') or attrs.get('discipline') or attrs.get('service') or '').lower()
+    category={'brandweer':'fire','fire':'fire','ambulance':'ambulance','politie':'police','police':'police','knrm':'rescue','traffic':'traffic','verkeer':'traffic'}.get(kind,'incident')
+    report_id=attrs.get('id')
+    rid='112hier:'+str(report_id) if source.lower()=='112hier' and report_id is not None else entity_id
+    return {'id':rid,'entity_id':entity_id,'source':source,'category':category,
+            'title':str(attrs.get('friendly_name') or attrs.get('bericht') or entity_id)[:250],
+            'latitude':pos[0],'longitude':pos[1],'reported_at':attrs.get('ontvangen'),
+            'urgency':attrs.get('urgentie'),'precision':attrs.get('nauwkeurigheid'),
+            'url':attrs.get('url')}

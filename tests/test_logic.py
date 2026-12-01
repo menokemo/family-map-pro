@@ -44,4 +44,18 @@ class TestLogic(unittest.TestCase):
         self.assertEqual(logic.nearby((54,5),alerts,5,100,100,now),[])
         data['metadata']['publication_type']='test'
         with self.assertRaises(ValueError): logic.parse_knmi(data,now)
+    def test_112hier_geolocation(self):
+        a={'source':'112hier','id':123,'dienst':'brandweer','latitude':52,'longitude':5,'friendly_name':'Example dispatch'}
+        r=logic.normalize_geo_report('geo_location.test','unknown',a)
+        self.assertEqual(r['id'],'112hier:123')
+        self.assertEqual(r['category'],'fire')
+        self.assertIsNone(logic.normalize_geo_report('geo_location.test','unavailable',a))
+        a['dienst']='ambulance'
+        self.assertEqual(logic.normalize_geo_report('geo_location.test','1',a)['category'],'ambulance')
+        a['longitude']=None
+        self.assertIsNone(logic.normalize_geo_report('geo_location.test','1',a))
+    def test_display_radius(self):
+        incidents=[{'id':'one','latitude':52,'longitude':5.3,'category':'traffic'}]
+        self.assertEqual(logic.nearby((52,5),incidents,5,100),[])
+        self.assertEqual(len(logic.nearby((52,5),incidents,50,100)),1)
 if __name__=='__main__':unittest.main()

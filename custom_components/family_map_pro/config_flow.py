@@ -18,6 +18,7 @@ def schema(hass, current=None):
         vol.Optional('knmi_api_key', default=current.get('knmi_api_key','')): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
         vol.Required('disaster_radius_km', default=current.get('disaster_radius_km',100)): vol.All(vol.Coerce(float),vol.Range(min=1,max=500)),
         vol.Optional('sources', default=current.get('sources', [])): selector.SelectSelector(selector.SelectSelectorConfig(options=sources, multiple=True, custom_value=True)),
+        vol.Required('display_radius_km', default=current.get('display_radius_km',50)): vol.All(vol.Coerce(float),vol.Range(min=1,max=100)),
         vol.Required('radius_km', default=current.get('radius_km', 5)): vol.All(vol.Coerce(float), vol.Range(min=0.1,max=100)),
         vol.Required('quake_radius_km', default=current.get('quake_radius_km',100)): vol.All(vol.Coerce(float),vol.Range(min=1,max=500)),
         vol.Required('stale_minutes', default=current.get('stale_minutes',30)): vol.All(vol.Coerce(int),vol.Range(min=5,max=1440)),

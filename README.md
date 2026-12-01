@@ -2,7 +2,7 @@
 
 A Life360-inspired Home Assistant custom integration and bundled dashboard card for family location, phone battery levels, location history and nearby incident reports. Independent project, not affiliated with Life360.
 
-**Current development version: v0.3.5** · Home Assistant 2025.6+ (declared minimum; compatibility testing ongoing) · HACS integration · English / Nederlands / العربية card UI.
+**Current development version: v0.3.6** · Home Assistant 2025.6+ (declared minimum; compatibility testing ongoing) · HACS integration · English / Nederlands / العربية card UI.
 
 > [!IMPORTANT]
 > Family Map Pro is informational proximity monitoring, not an emergency alert service. Use only with the informed consent of every monitored person. Missing reports never establish safety. Always follow official warnings and instructions.
@@ -44,7 +44,7 @@ A Life360-inspired Home Assistant custom integration and bundled dashboard card 
 6. Refresh the browser or Companion App. Open a dashboard → Edit dashboard → Add card → Family Map Pro.
 7. For an app-like full-height layout, use a dedicated panel view with Family Map Pro as the only card.
 
-The integration automatically serves its bundled frontend and attempts to register the dashboard resource in storage mode. Do not install a separate frontend card. If registration fails, add the JavaScript module in Dashboard Resources manually: `/family_map_pro/static/family-map-pro.js?v=0.3.5`. For later versions, use the installed version in the query string. Avoid duplicate resources.
+The integration automatically serves its bundled frontend and attempts to register the dashboard resource in storage mode. Do not install a separate frontend card. If registration fails, add the JavaScript module in Dashboard Resources manually: `/family_map_pro/static/family-map-pro.js?v=0.3.6`. For later versions, use the installed version in the query string. Avoid duplicate resources.
 
 ### Updates
 
@@ -66,6 +66,7 @@ Open **Settings → Devices & Services → Family Map Pro → Configure**.
 | KNMI | Off | Dutch official weather warning areas |
 | KNMI API key | Empty | Required only when KNMI is enabled |
 | Existing geolocation feed sources | None | Select sources from installed integrations, e.g. 112hier |
+| Map incident display radius | 50 km | Local map/list reports; 1–100 km; does not expand notification radius |
 | Incident search radius | 5 km | Local point reports; configurable 0.1–100 km |
 | Earthquake search radius | 100 km | USGS reports; configurable 1–500 km |
 | Disaster search radius | 100 km | GDACS points; configurable 1–500 km |
@@ -193,6 +194,7 @@ The integration is prepared for custom-repository HACS installation, not claimed
 
 | Version | Changes |
 | --- | --- |
+| 0.3.6 | Separate map display and alert radii, 112hier Dutch service attributes, source counts, named zone layers and fit zones |
 | 0.3.5 | Optional NDW and KNMI adapters, warning polygons, independent enable/disable, preserve 112hier selection |
 | 0.3.4 | Battery sensor discovery/manual assignment, safety source status, incident layers, GDACS |
 | 0.3.3 | Fix photo stacking above SVG pins; versioned release automation |
@@ -203,3 +205,7 @@ The integration is prepared for custom-repository HACS installation, not claimed
 | 0.2.4–0.2.8 | App-style layout, collapsible tabs, controls and experimental stability changes |
 
 See [release history](https://github.com/menokemo/family-map-pro/releases) and [commit history](https://github.com/menokemo/family-map-pro/commits/main/) for detailed changes. This README describes the current code, not superseded native-map preview behavior.
+
+### Zone and incident display (v0.3.6)
+
+Places now offers Fit zones. Zone outlines and names use dedicated map panes; incident markers and KNMI polygons also have explicit panes. Display range defaults to 50 km for local point reports (at least the configured alert radius), independently of the notification radius. Safety lists map reports, labels reports outside notification radius and shows located/received counts for configured geolocation sources. 112hier reads the upstream `dienst`, `id`, `ontvangen`, `urgentie` and coordinates; a valid 112hier point is usable even if upstream distance is unknown. Reports from unavailable entities are excluded. Existing source selection and upstream geographic filters remain in force. No fabricated reports; live device validation is still required.

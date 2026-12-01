@@ -17,7 +17,8 @@
           "disaster_radius_km": "Disaster report search radius (km)",
           "ndw": "Netherlands: NDW current traffic incidents",
           "knmi": "Netherlands: KNMI official weather warnings",
-          "knmi_api_key": "KNMI Open Data API key (only if KNMI enabled)"
+          "knmi_api_key": "KNMI Open Data API key (only if KNMI enabled)",
+          "display_radius_km": "Map incident display radius (km; does not increase notification radius)"
         }
       }
     },
@@ -47,7 +48,8 @@
           "disaster_radius_km": "Disaster report search radius (km)",
           "ndw": "Netherlands: NDW current traffic incidents",
           "knmi": "Netherlands: KNMI official weather warnings",
-          "knmi_api_key": "KNMI Open Data API key (only if KNMI enabled)"
+          "knmi_api_key": "KNMI Open Data API key (only if KNMI enabled)",
+          "display_radius_km": "Map incident display radius (km; does not increase notification radius)"
         }
       }
     },
