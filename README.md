@@ -58,3 +58,7 @@ The responsive card reserves space for detected visible bottom navigation and fo
 ### Dedicated map actions (v0.2.6)
 
 The header settings button opens general appearance and layout settings. The map layers button opens only map style and zone visibility. Tapping the family title opens a member focus selector, not settings. Zoom, fit all, grouping and expand are direct actions. Changing a setting keeps its own dialog open. Reset display restores configured card defaults and default grouping/layout. Existing integration and footer handling are unchanged.
+
+### Stability hotfix (v0.2.7)
+
+Removes recursive bottom hit testing and continuous footer polling. Footer discovery is bounded to 64 candidates in relevant roots, with one delayed scan and resize observation. Custom footers that are not detected can still use the visual editor's minimum bottom clearance. State updates and map layout work are coalesced, tiny aspect-ratio changes are ignored, closed tab contents are not rendered, and a failed map configuration is not retried continuously. The integration backend is unchanged. Device testing is required.
