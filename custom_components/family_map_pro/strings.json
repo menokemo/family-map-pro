@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Family Map Pro",
+        "description": "Choose consenting members. This is informational proximity monitoring, not an emergency warning service. USGS reports cover recent earthquakes only. Existing geo_location feeds must be configured separately.",
+        "data": {
+          "people": "Family members",
+          "consent": "I have permission from all selected members to display and monitor their shared location.",
+          "usgs": "USGS earthquake reports",
+          "sources": "Existing geolocation feed sources (optional)",
+          "radius_km": "Incident search radius (km)",
+          "quake_radius_km": "Earthquake search radius (km)",
+          "stale_minutes": "Maximum age of location entity updates (minutes)",
+          "notify_service": "Optional phone notification destination"
+        }
+      }
+    },
+    "error": {
+      "consent_required": "Confirm permission first.",
+      "people_required": "Choose at least one member."
+    },
+    "abort": {
+      "already_configured": "Family Map Pro is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Family Map Pro",
+        "description": "Choose consenting members. This is informational proximity monitoring, not an emergency warning service. USGS reports cover recent earthquakes only. Existing geo_location feeds must be configured separately.",
+        "data": {
+          "people": "Family members",
+          "consent": "I have permission from all selected members to display and monitor their shared location.",
+          "usgs": "USGS earthquake reports",
+          "sources": "Existing geolocation feed sources (optional)",
+          "radius_km": "Incident search radius (km)",
+          "quake_radius_km": "Earthquake search radius (km)",
+          "stale_minutes": "Maximum age of location entity updates (minutes)",
+          "notify_service": "Optional phone notification destination"
+        }
+      }
+    },
+    "error": {
+      "consent_required": "Confirm permission first.",
+      "people_required": "Choose at least one member."
+    }
+  }
+}

@@ -1,0 +1,95 @@
+from datetime import timedelta
+import asyncio
+import logging
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.util import dt as dt_util
+from .const import DOMAIN, USGS
+from .logic import coordinates, parse_usgs, nearby
+
+_LOGGER=logging.getLogger(__name__)
+
+class FamilyCoordinator(DataUpdateCoordinator):
+    def __init__(self,hass,entry):
+        super().__init__(hass,_LOGGER,name=DOMAIN,config_entry=entry)
+        self.settings={**entry.data,**entry.options}
+        self.people=tuple(self.settings['people'])
+        self.feed=[]; self.feed_ok=None; self.feed_at=None; self.feed_error=False
+        self._unsubs=[]; self._seen={}; self._initialized=set(); self._queue=None
+    async def _async_update_data(self):
+        if self.settings.get('usgs'):
+            try:
+                async with asyncio.timeout(15):
+                    async with async_get_clientsession(self.hass).get(USGS) as response:
+                        response.raise_for_status()
+                        self.feed=parse_usgs(await response.json(content_type=None))
+                self.feed_ok=True; self.feed_at=dt_util.utcnow(); self.feed_error=False
+            except (Exception) as err:
+                self.feed_ok=False; self.feed_error=True
+                _LOGGER.debug('USGS feed unavailable: %s',type(err).__name__)
+        return self.snapshot()
+    def snapshot(self):
+        now=dt_util.utcnow()
+        sources=set(self.settings.get('sources',[]))
+        usable_feed=self.feed_at is not None and (now-self.feed_at).total_seconds()<900
+        incidents=list(self.feed) if usable_feed else []
+        present_sources=set()
+        for state in self.hass.states.async_all('geo_location'):
+            a=state.attributes; source=a.get('source')
+            if source not in sources or state.state in ('unavailable','unknown'): continue
+            pos=coordinates(a.get('latitude'),a.get('longitude'))
+            if pos is None: continue
+            present_sources.add(source)
+            incidents.append({'id':state.entity_id,'title':a.get('friendly_name',state.entity_id),'source':source,'category':'incident','latitude':pos[0],'longitude':pos[1],'entity_id':state.entity_id})
+        coverage='partial' if self.settings.get('usgs') and not self.feed_ok else 'limited' if sources or self.settings.get('usgs') else 'disabled'
+        result={}
+        for person in self.people:
+            state=self.hass.states.get(person)
+            attrs=state.attributes if state else {}
+            tracker=self.hass.states.get(attrs.get('source','')) if attrs.get('source') else None
+            pos=coordinates(attrs.get('latitude'),attrs.get('longitude'))
+            updated=(tracker or state).last_updated if state else None
+            age=(now-updated).total_seconds()/60 if updated else None
+            # State timestamps are not proof of a new GPS fix.
+            stale=not state or (tracker is not None and tracker.attributes.get("source_type") not in (None,"gps")) or state.state in ('unknown','unavailable') or pos is None or age is None or age>self.settings['stale_minutes']
+            found=[] if stale else nearby(pos,incidents,self.settings['radius_km'],self.settings['quake_radius_km'])
+            status='location_unavailable' if stale else 'coverage_unavailable' if coverage=='disabled' or (not usable_feed and not present_sources) else 'nearby_reports' if found else 'no_reports'
+            result[person]={'status':status,'coverage':coverage,'alerts':found[:30],'count':len(found) if status in ('nearby_reports','no_reports') else None,'location_updated':updated.isoformat() if updated else None,'location_age_minutes':round(age,1) if age is not None else None,'usgs_last_success':self.feed_at.isoformat() if self.feed_at else None,'usgs_status':'disabled' if not self.settings.get('usgs') else 'ok' if self.feed_ok else 'unavailable','configured_sources':sorted(sources),'sources_with_entities':sorted(present_sources)}
+        return result
+    def start(self):
+        # Listen only to explicitly selected people and configured geolocation sources.
+        self._unsubs.append(async_track_state_change_event(self.hass,self.people,self._changed))
+        self._unsubs.append(self.hass.bus.async_listen('state_changed',self._geo_changed))
+        self._unsubs.append(async_track_time_interval(self.hass,self._tick,timedelta(minutes=1)))
+        self._unsubs.append(async_track_time_interval(self.hass,self._poll,timedelta(minutes=5)))
+        self._unsubs.append(self.async_add_listener(self._notify))
+        self._notify()
+    def stop(self):
+        for unsub in self._unsubs: unsub()
+        self._unsubs.clear()
+    async def _changed(self,event):
+        self.async_set_updated_data(self.snapshot())
+    async def _geo_changed(self,event):
+        if not event.data.get('entity_id','').startswith('geo_location.'): return
+        source=set(self.settings.get('sources',[]))
+        if any(s and s.attributes.get('source') in source for s in (event.data.get('new_state'),event.data.get('old_state'))):
+            self.async_set_updated_data(self.snapshot())
+    async def _poll(self,now):
+        await self.async_refresh()
+    async def _tick(self,now):
+        self.async_set_updated_data(self.snapshot())
+    def _notify(self):
+        for person,data in (self.data or {}).items():
+            if data['status'] not in ('nearby_reports','no_reports'): continue
+            ids={a['id'] for a in data['alerts']}
+            if person not in self._initialized:
+                self._initialized.add(person); self._seen[person]=ids; continue
+            new=ids-self._seen.get(person,set())
+            self._seen[person]=self._seen.get(person,set()) | ids
+            for alert in data['alerts']:
+                if alert['id'] not in new: continue
+                self.hass.bus.async_fire(DOMAIN+'_nearby_report',{'person':person,'incident':alert})
+                service=self.settings.get('notify_service','')
+                if service.startswith('notify.mobile_app_') and self.hass.services.has_service('notify',service.split('.',1)[1]):
+                    self.hass.async_create_task(self.hass.services.async_call('notify',service.split('.',1)[1],{'title':'Family Map Pro — nearby report','message':f"{person}: {alert['title']} ({alert['distance_km']} km from last reported location). Check official sources."}))
