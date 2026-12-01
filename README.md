@@ -78,3 +78,7 @@ Experimental branch `leaflet-preview`. Uses a locally bundled, isolated Leaflet 
 ### Photo compatibility (v0.3.1 preview)
 
 Photo markers and member lists accept local and absolute HTTPS entity pictures, with a device tracker picture fallback and a visible default icon on image loading errors. The configured photo source is loaded directly by the browser; external images may disclose the client IP to their host. Images that require additional authentication or are blocked by the browser may still need a local HA person picture. Publish the experimental branch as a prerelease to install via HACS. Main is unchanged.
+
+### v0.3.2 — photo drop pins
+
+Standalone Leaflet engine is now on main. Person markers use a continuous teardrop silhouette with a circular photo and white border. A fallback person icon is rendered only without a photo or after an image loading error. The previous native engine is preserved on `backup-native-v0.2.9`. Real-device testing remains required.
