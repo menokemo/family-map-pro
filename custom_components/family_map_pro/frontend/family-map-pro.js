@@ -1,4 +1,4 @@
-/* Family Map Pro v0.2.5. No external JS dependencies. */
+/* Family Map Pro v0.2.6. No external JS dependencies. */
 (() => {
 'use strict';
 const TAG='family-map-pro', EDITOR=TAG+'-editor';
@@ -7,6 +7,7 @@ const dict={en:{title:'Family Circle',people:'People',places:'Places',safety:'Sa
 for(const [l,values] of Object.entries({"en":{"filters":"Filters","traffic":"Traffic","fire":"Fire","weather":"Weather","earthquake":"Earthquakes","incident":"Other","allReports":"All","atHome":"At home","awayFilter":"Away","alertsOnly":"With reports","mapOptions":"Map options","light":"Light","dark":"Dark","auto":"Automatic","fit":"Fit all","expand":"Expand map","collapse":"Collapse map","cluster":"Group markers","radius":"Display distance","allDistances":"Any distance","nearby":"Nearby reports","mapOnlyEntities":"Map shows reports with a Home Assistant location entity. Other reports appear in this list.","lastSeen":"Last update","noMatch":"No matching items in available data","rangeNote":"Display filter only · limited to backend search radius","settings":"Display settings","zoomIn":"Zoom in","zoomOut":"Zoom out"},"nl":{"filters":"Filters","traffic":"Verkeer","fire":"Brand","weather":"Weer","earthquake":"Aardbevingen","incident":"Overig","allReports":"Alles","atHome":"Thuis","awayFilter":"Afwezig","alertsOnly":"Met meldingen","mapOptions":"Kaartopties","light":"Licht","dark":"Donker","auto":"Automatisch","fit":"Toon iedereen","expand":"Vergroot kaart","collapse":"Verklein kaart","cluster":"Groepeer markeringen","radius":"Weergaveafstand","allDistances":"Elke afstand","nearby":"Meldingen in de buurt","mapOnlyEntities":"De kaart toont meldingen met een Home Assistant-locatie-entiteit. Overige meldingen staan in deze lijst.","lastSeen":"Laatste update","noMatch":"Geen passende items in beschikbare gegevens","rangeNote":"Alleen weergavefilter · beperkt tot ingestelde zoekafstand","settings":"Weergave-instellingen","zoomIn":"Inzoomen","zoomOut":"Uitzoomen"},"ar":{"filters":"الفلاتر","traffic":"الطرق","fire":"الحرائق","weather":"الطقس","earthquake":"الزلازل","incident":"أخرى","allReports":"الكل","atHome":"بالمنزل","awayFilter":"بالخارج","alertsOnly":"مع بلاغات","mapOptions":"خيارات الخريطة","light":"فاتح","dark":"داكن","auto":"تلقائي","fit":"إظهار الجميع","expand":"تكبير الخريطة","collapse":"تصغير الخريطة","cluster":"تجميع العلامات","radius":"مسافة العرض","allDistances":"كل المسافات","nearby":"بلاغات قريبة","mapOnlyEntities":"تظهر على الخريطة البلاغات ذات كيان موقع في Home Assistant؛ وتظهر بقية البلاغات في القائمة.","lastSeen":"آخر تحديث","noMatch":"لا توجد عناصر مطابقة في البيانات المتاحة","rangeNote":"فلتر للعرض فقط ضمن نطاق البحث المحدد في التكامل","settings":"إعدادات العرض","zoomIn":"تكبير","zoomOut":"تصغير"}}))Object.assign(dict[l],values);
 Object.assign(dict.en,{ungroup:'Separate markers',grouped:'Markers grouped',separated:'Markers separate'});Object.assign(dict.nl,{ungroup:'Markeringen scheiden',grouped:'Markeringen gegroepeerd',separated:'Markeringen apart'});Object.assign(dict.ar,{ungroup:'فصل العلامات',grouped:'العلامات مجمعة',separated:'العلامات منفصلة'});
 Object.assign(dict.en,{footerSpace:'Minimum bottom clearance (px)',footerHint:'Automatic footer detection. Increase only if a custom bottom bar overlaps the card.'});Object.assign(dict.nl,{footerSpace:'Minimale ruimte onderaan (px)',footerHint:'Automatische footerdetectie. Verhoog alleen als een aangepaste navigatiebalk de kaart overlapt.'});Object.assign(dict.ar,{footerSpace:'المساحة السفلية الدنيا (بكسل)',footerHint:'اكتشاف الفوتر تلقائيًا. زوّد المساحة فقط لو شريط التنقل المخصص يغطي الكارت.'});
+Object.assign(dict.en,{mapLayers:'Map layers',generalSettings:'Display settings',mapAppearance:'Map appearance',resetDisplay:'Reset display options',choosePerson:'Focus on a family member',allPeople:'Show all members',appearance:'Appearance',layout:'Layout',defaultView:'Default view',expandedView:'Expanded map',displayMode:'Map size'});Object.assign(dict.nl,{mapLayers:'Kaartlagen',generalSettings:'Weergave-instellingen',mapAppearance:'Kaartweergave',resetDisplay:'Weergave herstellen',choosePerson:'Focus op een familielid',allPeople:'Toon alle leden',appearance:'Uiterlijk',layout:'Indeling',defaultView:'Standaardweergave',expandedView:'Vergrote kaart',displayMode:'Kaartgrootte'});Object.assign(dict.ar,{mapLayers:'طبقات الخريطة',generalSettings:'إعدادات العرض',mapAppearance:'مظهر الخريطة',resetDisplay:'إعادة ضبط العرض',choosePerson:'التركيز على فرد من العائلة',allPeople:'عرض جميع الأفراد',appearance:'المظهر',layout:'التخطيط',defaultView:'العرض العادي',expandedView:'خريطة موسعة',displayMode:'حجم الخريطة'});
 const lang=h=>{let l=(h?.locale?.language||h?.language||'en').split(/[-_]/)[0];return dict[l]?l:'en'};
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safePic=(url)=>typeof url==='string'&&url.startsWith('/')&&!url.startsWith('//')?url:'';
@@ -117,9 +118,17 @@ class Card extends HTMLElement{
  reports(p){return (p.safety.alerts||[]).map((a,j)=>({a,j})).filter(({a})=>(this.alertFilter==='all'||category(a)===this.alertFilter)&&(!this.distance||Number(a.distance_km)<=this.distance))}
  chip(action,title,ico,active){return `<button class="chip ${active?'active':''}" data-action="${e(action)}" aria-pressed="${active}">${ico?icon(ico):''}${e(title)}</button>`}
  showOptions(){
- const t=dict[lang(this.h)],theme=this.mapTheme||this.c.theme||'auto',style=this.mapStyle||this.c.style||'muted';
- this.modal(t.mapOptions,`<div class="section-title">${e(t.theme)}</div><div class="history-controls">${['auto','light','dark'].map(v=>this.chip('theme:'+v,t[v],null,theme===v)).join('')}</div><div class="section-title">${e(t.style)}</div><div class="history-controls">${['default','muted','natural','gray','colorful'].map(v=>this.chip('style:'+v,v,null,style===v)).join('')}</div><div class="option-row"><span>${e(t.zones)}</span>${this.chip('zones',t.zones,'map-marker',(this.mapZones??this.c.show_zones)!==false)}</div><div class="option-row"><span>${e(t.cluster)}</span>${this.chip('cluster',t.cluster,'account-group',this.mapCluster)}</div><button class="action" data-action="close">${e(t.close)}</button>`);
-}
+ const t=dict[lang(this.h)],theme=this.mapTheme||this.c.theme||'auto';
+ this.modal(t.generalSettings,`<div class="section-title">${e(t.appearance)}</div><div class="history-controls">${['auto','light','dark'].map(v=>this.chip('theme:'+v,t[v],null,theme===v)).join('')}</div><div class="section-title">${e(t.layout)}</div><div class="option-row"><span>${e(t.displayMode)}</span>${this.chip('settings-expand',this.expanded?t.expandedView:t.defaultView,'fit-to-screen-outline',this.expanded)}</div><button class="action secondary" data-action="reset-display">${e(t.resetDisplay)}</button><button class="action" data-action="close">${e(t.close)}</button>`,'tune');
+ }
+ showLayers(){
+ const t=dict[lang(this.h)],style=this.mapStyle||this.c.style||'muted';
+ this.modal(t.mapLayers,`<div class="section-title">${e(t.style)}</div><div class="history-controls">${['default','muted','natural','gray','colorful'].map(v=>this.chip('style:'+v,v,null,style===v)).join('')}</div><div class="option-row"><span>${e(t.zones)}</span>${this.chip('zones',t.zones,'map-marker',(this.mapZones??this.c.show_zones)!==false)}</div><button class="action" data-action="close">${e(t.close)}</button>`,'layers');
+ }
+ showFamily(){
+ const t=dict[lang(this.h)],list=this.list;
+ this.modal(t.choosePerson,`<button class="person" data-action="family-all"><span class="logo">${icon('account-group')}</span><span class="copy"><strong>${e(t.allPeople)}</strong></span></button>${list.map((p,i)=>`<button class="person" data-action="focus:${e(p.id)}">${avatar(p,i)}<span class="copy"><strong>${e(p.person.attributes.friendly_name||p.id)}</strong><span class="sub">${e(this.place(p,t))}</span></span>${icon('chevron-right')}</button>`).join('')}<button class="action secondary" data-action="close">${e(t.close)}</button>`,'account-group');
+ }
  status(p,t){const s=p.safety.status;return s==='nearby_reports'?`${p.safety.count??0} ${t.reports}`:s==='no_reports'?t.none:s==='location_unavailable'?t.unknown:t.coverage}
  statusClass(p){return p.safety.status==='nearby_reports'?'danger':p.safety.status==='no_reports'?'neutral':'warning'}
  place(p,t){return p.person.state==='home'?t.home:p.person.state==='not_home'?t.away:p.person.state}
@@ -173,7 +182,7 @@ class Card extends HTMLElement{
 }
  renderMapTools(t){
  const tool=(a,i,title)=>`<button data-action="${a}" title="${e(title)}" aria-label="${e(title)}">${icon(i)}</button>`;
- this.setHTML('.map-tools',tool('expand','fit-to-screen-outline',this.expanded?t.collapse:t.expand)+tool('map-options','layers',t.mapOptions)+tool('all','crosshairs-gps',t.fit)+`<button data-action="toggle-grouping" class="${this.mapCluster?'group-active':''}" aria-pressed="${this.mapCluster}" title="${e(this.mapCluster?t.ungroup:t.cluster)}" aria-label="${e(this.mapCluster?t.ungroup:t.cluster)}">${icon(this.mapCluster?'group-markers':'separate-markers')}</button>`+(this._zoomControls?`<span class="zoom-separator" aria-hidden="true"></span>`+tool('zoom-in','plus',t.zoomIn)+tool('zoom-out','minus',t.zoomOut):''));
+ this.setHTML('.map-tools',tool('expand','fit-to-screen-outline',this.expanded?t.collapse:t.expand)+tool('map-layers','layers',t.mapLayers)+tool('all','crosshairs-gps',t.fit)+`<button data-action="toggle-grouping" class="${this.mapCluster?'group-active':''}" aria-pressed="${this.mapCluster}" title="${e(this.mapCluster?t.ungroup:t.cluster)}" aria-label="${e(this.mapCluster?t.ungroup:t.cluster)}">${icon(this.mapCluster?'group-markers':'separate-markers')}</button>`+(this._zoomControls?`<span class="zoom-separator" aria-hidden="true"></span>`+tool('zoom-in','plus',t.zoomIn)+tool('zoom-out','minus',t.zoomOut):''));
 }
  zoomNative(direction){
  const host=this.mapElement(),zoom=this.findZoomControls(host?.shadowRoot)||this.findZoomControls(this.map?.shadowRoot);
@@ -203,7 +212,7 @@ class Card extends HTMLElement{
  this.setAttribute('dir',lang(this.h)==='ar'?'rtl':'ltr');
  if(this.selected&&!visible.some(p=>p.id===this.selected))this.selected='';
  const total=list.reduce((n,p)=>n+(p.safety.alerts||[]).length,0);
- this.setHTML('header',`<span class="logo">${icon('account-group')}</span><div class="heading"><button class="heading-button" data-action="map-options"><strong>${e(this.c.name||t.title)}</strong>${icon('chevron-down')}</button><span class="caption">${list.length} ${e(t.members)}</span></div><button class="header-action" data-action="map-options" title="${e(t.settings)}" aria-label="${e(t.settings)}">${icon('tune')}</button>`);
+ this.setHTML('header',`<span class="logo">${icon('account-group')}</span><div class="heading"><button class="heading-button" data-action="family-select"><strong>${e(this.c.name||t.title)}</strong>${icon('chevron-down')}</button><span class="caption">${list.length} ${e(t.members)}</span></div><button class="header-action" data-action="general-settings" title="${e(t.settings)}" aria-label="${e(t.settings)}">${icon('tune')}</button>`);
  this.shadowRoot.querySelector('.map-wrap').classList.toggle('expanded',this.expanded);const handle=this.shadowRoot.querySelector('.sheet-handle');handle.setAttribute('aria-expanded',String(this.panelOpen));handle.setAttribute('aria-label',`${this.panelOpen?'−':'+'} ${t[this.tab]}`);
  this.renderMapTools(t);
  this.setHTML('.map-top',`<span class="map-pill">${icon(this.tab==='safety'?'shield-alert':'map-marker')}${e(this.tab==='safety'?`${total} ${t.reports}`:this.selected?visible.find(p=>p.id===this.selected)?.person.attributes.friendly_name||t.select:t.all)}</span>`);
@@ -240,15 +249,24 @@ class Card extends HTMLElement{
  const b=ev.target.closest?.('[data-action]');if(!b)return;
  const a=b.dataset.action;
  if(a==='close'){this.dialog.close();return}
- if(a==='map-options'){this.showOptions();return}
+ if(a==='general-settings'){this.showOptions();return}
+ if(a==='map-layers'){this.showLayers();return}
+ if(a==='family-select'){this.showFamily();return}
+ if(a==='family-all'){this.dialog.close();this.selected='';this.zone='';this.personFilter='all';this.mapKey=null;this.render();this.resetNativeFocus();return}
+ if(a==='reset-display'){this.mapTheme='';this.mapStyle='';this.mapZones=null;this.mapCluster=true;this.expanded=false;this.mapKey=null;this.scheduleLayout(true);this.render();this.showOptions();return}
+ if(a==='settings-expand'){this.expanded=!this.expanded;if(this.expanded)this.panelOpen=false;this.scheduleLayout(true);this.render();this.showOptions();return}
  if(a==='expand'){this.expanded=!this.expanded;if(this.expanded)this.panelOpen=false;this.scheduleLayout(true);this.render();return}
  if(a==='toggle-sheet'){if(Date.now()<(this._ignoreHandleClick||0))return;this.panelOpen=!this.panelOpen;this.render();return}
  if(a==='toggle-grouping'){this.toggleGrouping();return}
  if(a==='zoom-in'||a==='zoom-out'){this.zoomNative(a==='zoom-in'?'in':'out');return}
  if(a==='all'){this.selected='';this.zone='';this.personFilter='all';this.mapKey=null;this.render();this.resetNativeFocus();return}
- if(a.startsWith('theme:')||a.startsWith('style:')||a==='zones'||a==='cluster'){
-  if(a.startsWith('theme:'))this.mapTheme=a.slice(6);else if(a.startsWith('style:'))this.mapStyle=a.slice(6);else if(a==='zones')this.mapZones=(this.mapZones??this.c.show_zones)===false;else this.mapCluster=!this.mapCluster;
-  this.render();this.showOptions();return
+ if(a.startsWith('theme:')){
+  const v=a.slice(6);if(!['auto','light','dark'].includes(v))return;
+  this.mapTheme=v;this.render();this.showOptions();return
+ }
+ if(a.startsWith('style:')||a==='zones'){
+  if(a.startsWith('style:')){const v=a.slice(6);if(!['default','muted','natural','gray','colorful'].includes(v))return;this.mapStyle=v}else this.mapZones=(this.mapZones??this.c.show_zones)===false;
+  this.render();this.showLayers();return
  }
  if(a.startsWith('tab:')){const next=a.slice(4);if(!['people','places','safety','history'].includes(next))return;if(next===this.tab){this.panelOpen=!this.panelOpen}else{this.tab=next;this.panelOpen=true;this.selected='';this.zone='';this.personFilter='all'}if(this.panelOpen&&this.expanded){this.expanded=false;this.scheduleLayout(true)}this.render();return}
  if(a.startsWith('people-filter:')){this.personFilter=a.slice(14);this.selected='';this.zone='';this.render();return}
@@ -260,7 +278,7 @@ class Card extends HTMLElement{
  if(a.startsWith('person:')){this.selected=p.id;this.zone='';this.render();this.showPerson(p)}
  if(a.startsWith('alert:')){const al=p.safety.alerts?.[Number(j)];if(al)this.showAlert(p,al)}
 }
- modal(title,body){this.dialog.innerHTML=`<div class="modal-head"><span class="logo">${icon('map')}</span><h3 id="modal-title">${e(title)}</h3><button data-action="close" aria-label="${e(dict[lang(this.h)].close)}" autofocus>${icon('close')}</button></div><div class="modal-body">${body}</div>`;if(!this.dialog.open)this.dialog.showModal()}
+ modal(title,body,modalIcon='map'){this.dialog.innerHTML=`<div class="modal-head"><span class="logo">${icon(modalIcon)}</span><h3 id="modal-title">${e(title)}</h3><button data-action="close" aria-label="${e(dict[lang(this.h)].close)}" autofocus>${icon('close')}</button></div><div class="modal-body">${body}</div>`;if(!this.dialog.open)this.dialog.showModal()}
  showPerson(p){
  const t=dict[lang(this.h)],i=this.list.indexOf(p),a=p.person.attributes,b=battery(p),age=p.safety.location_age_minutes;
  const stat=(k,v,ico)=>`<div class="stat">${icon(ico)}<div class="caption">${e(k)}</div><strong>${e(v)}</strong></div>`;

@@ -54,3 +54,7 @@ A dedicated grouping toggle is available in the map toolbar. Person entries no l
 ### Footer-aware layout (v0.2.5)
 
 The responsive card reserves space for detected visible bottom navigation and footer elements, including accessible shadow DOM controls, and recalculates on viewport changes, footer resizing and periodic visibility checks. If a custom footer is not detected, set **Minimum bottom clearance (px)** in the visual card editor (default 0, range 0–400). The larger of automatic and manual clearance is used, not their sum. Detection is best effort; closed shadow roots and off-screen non-fixed footers may require manual clearance. Existing map and safety functions are unchanged.
+
+### Dedicated map actions (v0.2.6)
+
+The header settings button opens general appearance and layout settings. The map layers button opens only map style and zone visibility. Tapping the family title opens a member focus selector, not settings. Zoom, fit all, grouping and expand are direct actions. Changing a setting keeps its own dialog open. Reset display restores configured card defaults and default grouping/layout. Existing integration and footer handling are unchanged.
